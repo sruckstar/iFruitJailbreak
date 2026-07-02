@@ -12,9 +12,6 @@ namespace iFruitAddon
         private bool _done = false;
         private int _callEndTime = 0;
         private int _slot = -1;
-        private int _slot2 = -1;
-        private int _slot3 = -1;
-        private int _slot4 = -1;
 
         public iFruitSMS()
         {

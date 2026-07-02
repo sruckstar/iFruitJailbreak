@@ -1,6 +1,11 @@
 # iFruit Jailbreak
 
-A C# library for GTA V (ScriptHookVDotNet) that injects SMS messages and emails directly into the player's in-game cellphone via low-level global variable memory manipulation.
+A C# library for GTA V (ScriptHookVDotNet) that injects contacts, SMS messages and emails directly into the player's in-game cellphone via low-level global variable memory manipulation.
+
+
+<center><img width="263" height="443" alt="phone" src="https://github.com/user-attachments/assets/6c407b0c-b7cb-4ca2-9428-e7f1b64f6702" /></center>
+
+
 
 ## Overview
 

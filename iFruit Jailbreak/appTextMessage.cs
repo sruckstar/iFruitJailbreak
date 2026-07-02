@@ -7,7 +7,6 @@ using GTA.Native;
 
 namespace iFruitJailbreak
 {
-
     public static class appTextMessage
     {
         private static readonly Dictionary<int, List<string>> _slotTextures

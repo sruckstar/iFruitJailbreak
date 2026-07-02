@@ -66,9 +66,9 @@ namespace iFruitAddon
             if (e.KeyCode == Keys.X)
             {
                 string text = "iFruit Jailbreak by andre500~n~~n~A C# library for GTA V that injects SMS messages and emails directly into the player's in-game cellphone!";
-                appTextMessage.Send(text, 31);
+                appTextMessage.Send(text, MessageSender.Martin);
 
-                appMail.SendStrID(33, 33, 32);
+                appMail.SendStrID(33, 33, MailSender.EpsilonStore);
             }
         }
     }

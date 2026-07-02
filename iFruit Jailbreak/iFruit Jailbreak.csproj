@@ -53,6 +53,7 @@
     <Compile Include="appContacts.cs" />
     <Compile Include="appMail.cs" />
     <Compile Include="appTextMessage.cs" />
+    <Compile Include="Collections.cs" />
     <Compile Include="GtaMemory.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

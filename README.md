@@ -78,10 +78,9 @@ See [WIKI](https://github.com/sruckstar/iFruitJailbreak/wiki) for the full API r
 iFruit Jailbreak/
 ├── appContacts.cs          Contact injection, call hijack and Scaleform repaint
 ├── appMail.cs              Email injection API and feed rendering
-├── appTextMessage.cs       Public wrapper around SmsInjector
+├── appTextMessage.cs       Core SMS injection engine
 ├── GtaCharacter.cs         Character enum (Franklin / Michael / Trevor / NoCharacter)
 ├── GtaMemory.cs            All global variable offsets and index constants
-├── SmsInjector.cs          Core SMS injection engine
 ├── SmsMessage.cs           SMS data model
 └── example.cs              Usage examples
 ```

@@ -10,8 +10,11 @@ namespace iFruitJailbreak
 
     public static class appTextMessage
     {
+        private static readonly Dictionary<int, List<string>> _slotTextures
+            = new Dictionary<int, List<string>>();
 
-        public static int Send(string message, int senderID, int recipientID = -1)
+        public static int Send(string message, int senderID, int recipientID = -1,
+                               string customSenderName = null)
         {
             int freeSlot = FindFreeSlot();
             if (freeSlot == -1)
@@ -21,25 +24,39 @@ namespace iFruitJailbreak
             int phoneOwner = recipientID >= 0
                 ? recipientID
                 : GlobalVariable.Get(GtaMemory.PhoneOwnerIndex).Read<int>();
+            if (phoneOwner < 0 || phoneOwner > 2)
+                phoneOwner = 0; 
+
+            ClearSlot(freeSlot);
 
             List<string> chunks = SplitMessage(message, GtaMemory.ChunkMaxBytes);
             if (chunks.Count > GtaMemory.MaxChunks)
                 chunks = chunks.GetRange(0, GtaMemory.MaxChunks);
 
-            WriteString(targetSlot + 0, "CELL_EMAIL_BCON", 64);
+            WriteString(targetSlot + 0, "CELL_EMAIL_BCON", GtaMemory.ChunkFieldCapacity);
 
             GlobalVariable.Get(targetSlot + 32).Write<int>(1);
 
-            WriteString(targetSlot + 33, chunks.Count > 0 ? chunks[0] : "", 64);
+            WriteString(targetSlot + 33, chunks.Count > 0 ? chunks[0] : "",
+                        GtaMemory.ChunkFieldCapacity);
 
             int additionalStrings = Math.Max(0, chunks.Count - 1);
             GlobalVariable.Get(targetSlot + 66).Write<int>(additionalStrings);
-            WriteString(targetSlot + 67, chunks.Count > 1 ? chunks[1] : "", 64);
-            WriteString(targetSlot + 83, chunks.Count > 2 ? chunks[2] : "", 64);
+            WriteString(targetSlot + 67, chunks.Count > 1 ? chunks[1] : "NULL",
+                        GtaMemory.ChunkFieldCapacity);
+            WriteString(targetSlot + 83, chunks.Count > 2 ? chunks[2] : "NULL",
+                        GtaMemory.ChunkFieldCapacity);
 
             GlobalVariable.Get(targetSlot + 17).Write<int>(senderID);
 
-            GlobalVariable.Get(GtaMemory.PedHeadshotArray + freeSlot).Write<int>(0);
+            if (senderID == GtaMemory.NoCharacterSenderId)
+            {
+                string name = customSenderName ?? "";
+                WriteString(targetSlot + 50, name, GtaMemory.ChunkFieldCapacity);
+                WriteString(GtaMemory.CustomSenderNameGlobal, name, 64);
+            }
+
+            GlobalVariable.Get(GtaMemory.PedHeadshotArray + 1 + freeSlot).Write<int>(0);
 
             DateTime t = World.CurrentDate;
             GlobalVariable.Get(targetSlot + 18).Write<int>(t.Second);
@@ -49,9 +66,10 @@ namespace iFruitJailbreak
             GlobalVariable.Get(targetSlot + 22).Write<int>(t.Month);
             GlobalVariable.Get(targetSlot + 23).Write<int>(t.Year);
 
-            GlobalVariable.Get(targetSlot + 24).Write<int>(1); 
-            GlobalVariable.Get(targetSlot + 28).Write<int>(0); 
+            GlobalVariable.Get(targetSlot + 24).Write<int>(GtaMemory.TxtMsgStateActive);
             GlobalVariable.Get(targetSlot + 99 + 1 + phoneOwner).Write<int>(1);
+
+            RequestMessageTextures(freeSlot, message);
 
             GlobalVariable.Get(GtaMemory.TxtMsgFreeIndexGlobal).Write<int>(freeSlot);
             GlobalVariable.Get(GtaMemory.TxtMsgHeadshotIdGlobal).Write<int>(0);
@@ -61,58 +79,247 @@ namespace iFruitJailbreak
             flags |= (1 << GtaMemory.NewTxtMsgFeedBit) | (1 << GtaMemory.NewTxtMsgDrainBit);
             GlobalVariable.Get(GtaMemory.CellphoneFlagsGlobal).Write<int>(flags);
 
-            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Text_Arrive_Tone", "Phone_SoundSet_Default", true);
+            Function.Call(Hash.PLAY_SOUND_FRONTEND, -1, "Text_Arrive_Tone",
+                          GetSoundSet(), true);
 
             return freeSlot;
         }
 
         public static bool Delete(int slotId)
         {
-            if (slotId < 0 || slotId >= GtaMemory.MaxTextMessages)
+            if (!IsPoolSlot(slotId))
                 return false;
 
             int targetSlot = GtaMemory.ArrayBase + slotId * GtaMemory.SlotSize;
-            if (GlobalVariable.Get(targetSlot + 24).Read<int>() == 0)
+            if (GlobalVariable.Get(targetSlot + 24).Read<int>() == GtaMemory.TxtMsgStateFree)
                 return false;
 
-            GlobalVariable.Get(targetSlot + 24).Write<int>(0); 
+            GlobalVariable.Get(targetSlot + 24).Write<int>(GtaMemory.TxtMsgStateFree);
             for (int r = 0; r <= 2; r++)
                 GlobalVariable.Get(targetSlot + 99 + 1 + r).Write<int>(0);
 
+            ReleaseMessageTextures(slotId);
             return true;
+        }
+
+        public static void ReleaseAllTextures()
+        {
+            foreach (var pair in _slotTextures)
+                foreach (string txd in pair.Value)
+                    Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, txd);
+            _slotTextures.Clear();
+        }
+
+        private static void GetPoolRange(out int start, out int end)
+        {
+            bool director = GlobalVariable.Get(GtaMemory.DirectorModeGlobal).Read<int>() != 0;
+            start = director ? GtaMemory.TextMsgDirectorPoolStart : GtaMemory.TextMsgPoolStart;
+            end = director ? GtaMemory.TextMsgDirectorPoolEnd : GtaMemory.TextMsgPoolEnd;
+        }
+
+        private static bool IsPoolSlot(int slot)
+        {
+            return (slot >= GtaMemory.TextMsgPoolStart && slot <= GtaMemory.TextMsgPoolEnd)
+                || (slot >= GtaMemory.TextMsgDirectorPoolStart && slot <= GtaMemory.TextMsgDirectorPoolEnd);
         }
 
         private static int FindFreeSlot()
         {
-            for (int i = 0; i < GtaMemory.MaxTextMessages; i++)
+            GetPoolRange(out int start, out int end);
+
+            for (int i = start; i <= end; i++)
             {
-                int slotBase = GtaMemory.ArrayBase + i * GtaMemory.SlotSize;
-                if (GlobalVariable.Get(slotBase + 24).Read<int>() == 0)
+                if (ReadState(i) == GtaMemory.TxtMsgStateFree)
                     return i;
             }
-            return -1;
+
+            int oldest = -1;
+            for (int i = start; i <= end; i++)
+            {
+                int state = ReadState(i);
+                if (state != GtaMemory.TxtMsgStateFree && state != GtaMemory.TxtMsgStateActive)
+                    continue;
+                if (oldest == -1 || CompareTimestamps(i, oldest) < 0)
+                    oldest = i;
+            }
+
+            if (oldest != -1)
+            {
+                int slotBase = GtaMemory.ArrayBase + oldest * GtaMemory.SlotSize;
+                for (int r = 0; r <= 2; r++)
+                    GlobalVariable.Get(slotBase + 99 + 1 + r).Write<int>(0);
+                ReleaseMessageTextures(oldest);
+            }
+            return oldest;
+        }
+
+        private static int ReadState(int slot)
+        {
+            return GlobalVariable.Get(GtaMemory.ArrayBase + slot * GtaMemory.SlotSize + 24)
+                                 .Read<int>();
+        }
+
+        private static int CompareTimestamps(int a, int b)
+        {
+            int baseA = GtaMemory.ArrayBase + a * GtaMemory.SlotSize;
+            int baseB = GtaMemory.ArrayBase + b * GtaMemory.SlotSize;
+
+            int yearA = GlobalVariable.Get(baseA + 23).Read<int>();
+            int yearB = GlobalVariable.Get(baseB + 23).Read<int>();
+            if (yearA != yearB) return yearA - yearB;
+
+            int monthA = GlobalVariable.Get(baseA + 22).Read<int>();
+            int monthB = GlobalVariable.Get(baseB + 22).Read<int>();
+            if (monthA != monthB) return monthA - monthB;
+
+            long secA = GlobalVariable.Get(baseA + 18).Read<int>()
+                      + GlobalVariable.Get(baseA + 19).Read<int>() * 60L
+                      + GlobalVariable.Get(baseA + 20).Read<int>() * 3600L
+                      + GlobalVariable.Get(baseA + 21).Read<int>() * 86400L;
+            long secB = GlobalVariable.Get(baseB + 18).Read<int>()
+                      + GlobalVariable.Get(baseB + 19).Read<int>() * 60L
+                      + GlobalVariable.Get(baseB + 20).Read<int>() * 3600L
+                      + GlobalVariable.Get(baseB + 21).Read<int>() * 86400L;
+            return secA.CompareTo(secB);
+        }
+
+        private static void ClearSlot(int slot)
+        {
+            int slotBase = GtaMemory.ArrayBase + slot * GtaMemory.SlotSize;
+            for (int f = 25; f <= 31; f++)
+                GlobalVariable.Get(slotBase + f).Write<int>(0);
+            GlobalVariable.Get(slotBase + 49).Write<int>(0);         
+            WriteString(slotBase + 50, "NULL", GtaMemory.ChunkFieldCapacity); 
+            for (int r = 0; r <= 2; r++)
+                GlobalVariable.Get(slotBase + 99 + 1 + r).Write<int>(0);
+        }
+
+        private static void RequestMessageTextures(int slot, string message)
+        {
+            var txds = ExtractTextureDicts(message);
+            if (txds.Count == 0)
+                return;
+
+            foreach (string txd in txds)
+                Function.Call(Hash.REQUEST_STREAMED_TEXTURE_DICT, txd, false);
+
+            _slotTextures[slot] = txds;
+        }
+
+        private static void ReleaseMessageTextures(int slot)
+        {
+            if (!_slotTextures.TryGetValue(slot, out var txds))
+                return;
+            foreach (string txd in txds)
+                Function.Call(Hash.SET_STREAMED_TEXTURE_DICT_AS_NO_LONGER_NEEDED, txd);
+            _slotTextures.Remove(slot);
+        }
+
+        private static List<string> ExtractTextureDicts(string message)
+        {
+            var result = new List<string>();
+            const string proto = "img://";
+            int pos = 0;
+            while ((pos = message.IndexOf(proto, pos, StringComparison.OrdinalIgnoreCase)) != -1)
+            {
+                pos += proto.Length;
+                int end = pos;
+                while (end < message.Length && message[end] != '/'
+                       && message[end] != '\'' && message[end] != '"')
+                    end++;
+                if (end > pos)
+                {
+                    string txd = message.Substring(pos, end - pos);
+                    if (!result.Contains(txd))
+                        result.Add(txd);
+                }
+                pos = end;
+            }
+            return result;
+        }
+
+        private static string GetSoundSet()
+        {
+            if (GlobalVariable.Get(GtaMemory.PrologueGlobal).Read<int>() != 0)
+                return "Phone_SoundSet_Prologue";
+
+            switch (GlobalVariable.Get(GtaMemory.PhoneOwnerIndex).Read<int>())
+            {
+                case 0: return "Phone_SoundSet_Michael";
+                case 1: return "Phone_SoundSet_Franklin";
+                case 2: return "Phone_SoundSet_Trevor";
+                default: return "Phone_SoundSet_Default";
+            }
         }
 
         private static List<string> SplitMessage(string text, int maxBytes)
         {
             var chunks = new List<string>();
-            string current = "";
+            var current = new StringBuilder();
+            int currentBytes = 0;
 
-            foreach (char c in text)
+            foreach (string atom in Tokenize(text))
             {
-                if (Encoding.UTF8.GetByteCount(current + c) <= maxBytes)
-                    current += c;
-                else
+                int atomBytes = Encoding.UTF8.GetByteCount(atom);
+
+                if (atomBytes > maxBytes)
                 {
-                    chunks.Add(current);
-                    current = c.ToString();
+                    foreach (char c in atom)
+                        AppendChar(chunks, current, ref currentBytes, c, maxBytes);
+                    continue;
                 }
+
+                if (currentBytes + atomBytes > maxBytes)
+                {
+                    chunks.Add(current.ToString());
+                    current.Clear();
+                    currentBytes = 0;
+                }
+
+                current.Append(atom);
+                currentBytes += atomBytes;
             }
 
-            if (!string.IsNullOrEmpty(current))
-                chunks.Add(current);
+            if (current.Length > 0)
+                chunks.Add(current.ToString());
 
             return chunks;
+        }
+
+        private static void AppendChar(List<string> chunks, StringBuilder current,
+                                       ref int currentBytes, char c, int maxBytes)
+        {
+            int b = Encoding.UTF8.GetByteCount(c.ToString());
+            if (currentBytes + b > maxBytes)
+            {
+                chunks.Add(current.ToString());
+                current.Clear();
+                currentBytes = 0;
+            }
+            current.Append(c);
+            currentBytes += b;
+        }
+
+        private static IEnumerable<string> Tokenize(string text)
+        {
+            int i = 0;
+            while (i < text.Length)
+            {
+                char c = text[i];
+                if (c == '<' || c == '~')
+                {
+                    char close = c == '<' ? '>' : '~';
+                    int end = text.IndexOf(close, i + 1);
+                    if (end != -1)
+                    {
+                        yield return text.Substring(i, end - i + 1);
+                        i = end + 1;
+                        continue;
+                    }
+                }
+                yield return c.ToString();
+                i++;
+            }
         }
 
         private static void WriteString(int globalIndex, string text, int maxSize)
@@ -121,8 +328,7 @@ namespace iFruitJailbreak
             byte[] bytes = Encoding.UTF8.GetBytes(text + "\0");
             int length = Math.Min(bytes.Length, maxSize);
             Marshal.Copy(bytes, 0, addr, length);
-            if (bytes.Length > maxSize)
-                Marshal.WriteByte(addr, maxSize - 1, 0x00);
+            Marshal.WriteByte(addr, length - 1, 0x00);
         }
     }
 }

@@ -59,10 +59,10 @@ For contacts the library goes a step further: because the phonebook, the *DIALIN
 using iFruitJailbreak;
 
 // SMS: messageText, senderID
-appTextMessage.Send("Hey, what's up?", 2); // ID 2 - Franklin. See WIKI.
+appTextMessage.Send("Hey, what's up?", MessageSender.FranklinSp); 
 
-// Email: GXT key ID of the preview text, GXT key ID of the body, sender ID (see WIKI)
-appMail.SendStrID(33, 33, 10);
+// Email: GXT key ID of the preview text, GXT key ID of the body, sender ID
+appMail.SendStrID(33, 33, MailSender.EpsilonStore);
 
 // Contact: display name + icon. Returns the slot ID (or throws if the pool is full).
 int slot = appContacts.AddContact("Custom Contact", ContactIcon.SocialClub);

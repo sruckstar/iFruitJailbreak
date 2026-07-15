@@ -314,11 +314,33 @@ namespace iFruitJailbreak
         // Paths
         // ------------------------------------------------------------------
 
-        // The scripts folder is where this DLL lives.
+        // Resolves the scripts folder where the cache is written.
+        //
+        // Under ScriptHookVDotNet v3 the script AppDomain's base directory is
+        // the scripts folder itself (ApplicationBase), and script assemblies
+        // are shadow-copied / loaded from a byte buffer - which leaves
+        // Assembly.Location empty or pointing at a Temp shadow-copy path, never
+        // the real scripts folder. So prefer the AppDomain base directory and
+        // only fall back to the assembly path when it is actually usable.
         private static string ScriptsDirectory()
         {
-            string dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-            return string.IsNullOrEmpty(dir) ? AppDomain.CurrentDomain.BaseDirectory : dir;
+            try
+            {
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                if (!string.IsNullOrEmpty(baseDir))
+                    return baseDir;
+            }
+            catch { /* fall through to the assembly location */ }
+
+            try
+            {
+                string location = Assembly.GetExecutingAssembly().Location;
+                if (!string.IsNullOrEmpty(location))
+                    return Path.GetDirectoryName(location);
+            }
+            catch { /* fall through to the current directory */ }
+
+            return ".";
         }
     }
 }

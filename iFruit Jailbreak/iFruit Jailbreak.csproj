@@ -35,7 +35,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="ScriptHookVDotNet3">
+    <Reference Include="ScriptHookVDotNet3, Version=3.6.0.0, Culture=neutral, processorArchitecture=AMD64">
+      <SpecificVersion>False</SpecificVersion>
       <HintPath>..\..\SHDN 3.6.0\ScriptHookVDotNet3.dll</HintPath>
     </Reference>
     <Reference Include="System" />
@@ -54,6 +55,7 @@
     <Compile Include="appMail.cs" />
     <Compile Include="appTextMessage.cs" />
     <Compile Include="Collections.cs" />
+    <Compile Include="GlobalsDatabase.cs" />
     <Compile Include="GtaMemory.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

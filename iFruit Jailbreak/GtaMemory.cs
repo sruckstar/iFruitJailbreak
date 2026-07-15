@@ -1,5 +1,3 @@
-using GTA.Native;
-
 namespace iFruitJailbreak
 {
     internal static class GtaMemory
@@ -8,72 +6,45 @@ namespace iFruitJailbreak
         // Game-version handling
         //
         // The numbered global-variable arrays that this library writes into
-        // shift their indices between GTA V title updates. We keep the 1.72
-        // layout intact and switch to the 1.73 layout at runtime.
+        // shift their indices between GTA V title updates. Rather than hard-
+        // coding one layout per version, the indices live in an external file
+        // (ifruit_globals.ini) hosted on GitHub, keyed by GTA Online version.
         //
-        // Detection uses the native const char* GET_ONLINE_VERSION()
-        // (hash 0xFCA9373EF340AC0A), which returns the GTA Online content
-        // version string, e.g. "1.72" or "1.73". Anything >= NewLayoutVersion
-        // uses the 1.73 indices; older builds keep the 1.72 indices.
+        // On first access GlobalsDatabase reads the Online version
+        // (GET_ONLINE_VERSION), downloads the matching section and caches it
+        // in "scripts/ifruit_globals". If the running version has no section
+        // it throws GlobalsVersionException, which aborts initialization here
+        // and stops the consuming script. See GlobalsDatabase.cs.
         //
+        // New versions - including builds below 1.72 - are supported purely by
+        // adding a section to ifruit_globals.ini; no code change is required.
         // ------------------------------------------------------------------
 
-        private const string NewLayoutVersion = "1.73";
+        // Loaded first so every G(...) below reads from a ready database.
+        private static readonly GlobalsDatabase Globals = GlobalsDatabase.Load();
 
-        internal static readonly bool IsNewLayout = DetectIsNewLayout();
-
-        private static bool DetectIsNewLayout()
-        {
-            try
-            {
-                string online = Function.Call<string>((Hash)0xFCA9373EF340AC0A); // GET_ONLINE_VERSION
-                // Unknown / unavailable -> assume the current (newest) layout.
-                return VersionRank(online) >= VersionRank(NewLayoutVersion);
-            }
-            catch
-            {
-                return true;
-            }
-        }
-
-        // "1.73" -> 1073, "1.100" -> 1100. Empty/unknown -> treat as newest.
-        private static int VersionRank(string version)
-        {
-            if (string.IsNullOrEmpty(version))
-                return int.MaxValue;
-
-            string[] parts = version.Split('.');
-            int major = 0, minor = 0;
-            if (parts.Length > 0) int.TryParse(parts[0], out major);
-            if (parts.Length > 1) int.TryParse(parts[1], out minor);
-            return major * 1000 + minor;
-        }
-
-        // Picks the right index for the detected game version.
-        private static int V(int v172, int v173)
-        {
-            return IsNewLayout ? v173 : v172;
-        }
+        // Fetches a version-specific index by its database key.
+        private static int G(string key) => Globals.Get(key);
 
         // ------------------------------------------------------------------
         // SMS feed (cellphone_controller text-message array)
         // ------------------------------------------------------------------
 
-        internal static readonly int SavedGlobalsBase = V(114904, 114963);
-        internal static readonly int TextMessageArrayOffset = V(14148, 14150);
+        internal static readonly int SavedGlobalsBase = G("SavedGlobalsBase");
+        internal static readonly int TextMessageArrayOffset = G("TextMessageArrayOffset");
         internal static readonly int ArrayBase = SavedGlobalsBase + TextMessageArrayOffset + 1;
 
-        internal static readonly int PhoneOwnerIndex = V(21610, 21649);
+        internal static readonly int PhoneOwnerIndex = G("PhoneOwnerIndex");
         internal const int CharSheetStride = 29;
-        internal static readonly int CharSheetBase = V(2339, 2349);
-        internal static readonly int PedHeadshotArray = V(24053, 24093);
+        internal static readonly int CharSheetBase = G("CharSheetBase");
+        internal static readonly int PedHeadshotArray = G("PedHeadshotArray");
 
         internal const int TextMsgPoolStart = 0;
         internal const int TextMsgPoolEnd = 19;
         internal const int TextMsgDirectorPoolStart = 24;
         internal const int TextMsgDirectorPoolEnd = 32;
 
-        internal static readonly int DirectorModeGlobal = V(80280, 80337);
+        internal static readonly int DirectorModeGlobal = G("DirectorModeGlobal");
 
         internal const int SlotSize = 104;
 
@@ -85,41 +56,41 @@ namespace iFruitJailbreak
         internal const int TxtMsgStateActive = 1;
         internal const int TxtMsgStateLocked = 2;
 
-        internal static readonly int PrologueGlobal = V(21553, 21592);
+        internal static readonly int PrologueGlobal = G("PrologueGlobal");
 
         internal const int NoCharacterSenderId = 145;
 
         internal static readonly int CharSheet145IconGlobal = CharSheetBase + 1 + 145 * CharSheetStride + 7;
 
-        internal static readonly int TxtMsgFreeIndexGlobal = V(24051, 24091);
+        internal static readonly int TxtMsgFreeIndexGlobal = G("TxtMsgFreeIndexGlobal");
 
-        internal static readonly int TxtMsgHeadshotIdGlobal = V(24044, 24083);
+        internal static readonly int TxtMsgHeadshotIdGlobal = G("TxtMsgHeadshotIdGlobal");
 
-        internal static readonly int LastTxtMsgSenderGlobal = V(10167, 10206);
+        internal static readonly int LastTxtMsgSenderGlobal = G("LastTxtMsgSenderGlobal");
 
-        internal static readonly int CellphoneFlagsGlobal = V(9463, 9502);
+        internal static readonly int CellphoneFlagsGlobal = G("CellphoneFlagsGlobal");
         internal const int NewTxtMsgFeedBit = 1;
         internal const int NewTxtMsgDrainBit = 7;
 
-        internal static readonly int CustomSenderNameGlobal = V(10168, 10207);
+        internal static readonly int CustomSenderNameGlobal = G("CustomSenderNameGlobal");
 
         // ------------------------------------------------------------------
         // Email feed / inbox (appEmail)
         // ------------------------------------------------------------------
 
-        internal static readonly int EmailFeedArrayBase = V(4521275, 4521354) + 1;
+        internal static readonly int EmailFeedArrayBase = G("EmailFeedArrayBase") + 1;
         internal const int EmailFeedSlotSize = 296;
         internal const int EmailFeedMaxSlots = 12;
 
-        internal static readonly int EmailFeedFreeIndexGlobal = V(4524828, 4524907);
+        internal static readonly int EmailFeedFreeIndexGlobal = G("EmailFeedFreeIndexGlobal");
 
-        internal static readonly int CellphoneTuBitsetGlobal = V(4524844, 4524923);
+        internal static readonly int CellphoneTuBitsetGlobal = G("CellphoneTuBitsetGlobal");
         internal const int DisplayEmailSignifierBit = 0;
 
-        internal static readonly int EmailUnreadCountBase = V(46105, 46158);
-        internal static readonly int EmailData = V(46113, 46166);
-        internal static readonly int EmailCampaigns = V(49438, 49491);
-        internal static readonly int EmailInbox = V(55051, 55104);
+        internal static readonly int EmailUnreadCountBase = G("EmailUnreadCountBase");
+        internal static readonly int EmailData = G("EmailData");
+        internal static readonly int EmailCampaigns = G("EmailCampaigns");
+        internal static readonly int EmailInbox = G("EmailInbox");
 
         internal const int EmailDefStride = 12;
         internal const int EmailCampaignStride = 46;
@@ -162,7 +133,7 @@ namespace iFruitJailbreak
         // Call / phone state (cellphone_controller, appContacts)
         // ------------------------------------------------------------------
 
-        internal static readonly int ContactInvolvedInCallGlobal = V(8778, 8817);
+        internal static readonly int ContactInvolvedInCallGlobal = G("ContactInvolvedInCallGlobal");
 
         internal static readonly int PhoneStateGlobal = PhoneOwnerIndex + 1;
 
@@ -170,18 +141,18 @@ namespace iFruitJailbreak
         internal const int PhoneStateInCall = 9;
         internal const int PhoneStateDialing = 10;
 
-        internal static readonly int ConversationStatusGlobal = V(22983, 23023);
+        internal static readonly int ConversationStatusGlobal = G("ConversationStatusGlobal");
 
-        internal static readonly int ConversationRepeatTimerGlobal = V(23994, 24034);
+        internal static readonly int ConversationRepeatTimerGlobal = G("ConversationRepeatTimerGlobal");
 
         internal const int ConversationStatusEnded = 6;
 
-        internal static readonly int PhoneScaleformHandleGlobal = V(21591, 21630);
+        internal static readonly int PhoneScaleformHandleGlobal = G("PhoneScaleformHandleGlobal");
 
-        internal static readonly int ContactListRowMapBase = V(21616, 21655);
+        internal static readonly int ContactListRowMapBase = G("ContactListRowMapBase");
         internal const int ContactListRowCount = 221;
 
-        internal static readonly int CallViewIndexGlobal = V(21590, 21629);
+        internal static readonly int CallViewIndexGlobal = G("CallViewIndexGlobal");
 
         internal const int PhoneStateContactList = 7;
         internal const int PhoneStateKeypad = 8;
@@ -191,8 +162,8 @@ namespace iFruitJailbreak
             return ContactListRowMapBase + 1 + row;
         }
 
-        internal static readonly int CallAnswerTimeGlobal = V(24003, 24043);
-        internal static readonly int CallBusyTimeoutGlobal = V(24002, 24042);
+        internal static readonly int CallAnswerTimeGlobal = G("CallAnswerTimeGlobal");
+        internal static readonly int CallBusyTimeoutGlobal = G("CallBusyTimeoutGlobal");
 
         internal const int ContactSlotPoolTop = 220;
         internal const int ContactSlotPoolBottom = 162;

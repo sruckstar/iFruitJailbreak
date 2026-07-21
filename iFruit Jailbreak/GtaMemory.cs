@@ -79,7 +79,8 @@ namespace iFruitJailbreak
         // ------------------------------------------------------------------
 
         internal static readonly int EmailFeedArrayBase = G("EmailFeedArrayBase") + 1;
-        internal const int EmailFeedSlotSize = 296;
+        // 104 up to GTA Online 1.69, 296 from 1.70 on - so it comes from the database.
+        internal static readonly int EmailFeedSlotSize = G("EmailFeedSlotSize");
         internal const int EmailFeedMaxSlots = 12;
 
         internal static readonly int EmailFeedFreeIndexGlobal = G("EmailFeedFreeIndexGlobal");

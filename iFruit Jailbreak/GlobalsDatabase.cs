@@ -40,6 +40,11 @@ namespace iFruitJailbreak
         // Cache file, written to the scripts folder next to this DLL.
         private const string CacheFileName = "ifruit_globals";
 
+        // Bumped whenever the mod starts requiring a key that older caches
+        // lack (e.g. CharSheetScanCount). A cache with a different schema is
+        // discarded and the database is downloaded again.
+        private const int CacheSchema = 2;
+
         private readonly Dictionary<string, int> _values;
 
         /// <summary>The GTA Online version this database was resolved for.</summary>
@@ -244,6 +249,7 @@ namespace iFruitJailbreak
                     return null;
 
                 string cachedVersion = null;
+                int cachedSchema = 0;
                 var values = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
                 foreach (string raw in File.ReadAllLines(cachePath))
@@ -257,12 +263,16 @@ namespace iFruitJailbreak
 
                     if (key.Equals("version", StringComparison.OrdinalIgnoreCase))
                         cachedVersion = rhs;
+                    else if (key.Equals("dbschema", StringComparison.OrdinalIgnoreCase))
+                        int.TryParse(rhs, NumberStyles.Integer, CultureInfo.InvariantCulture, out cachedSchema);
                     else if (int.TryParse(rhs, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v))
                         values[key] = v;
                 }
 
-                // Only reuse the cache when it was built for the current version.
-                if (cachedVersion == null || !VersionsEqual(cachedVersion, detected) || values.Count == 0)
+                // Only reuse the cache when it was built for the current version
+                // by a build of the mod that required the same set of keys.
+                if (cachedVersion == null || !VersionsEqual(cachedVersion, detected) ||
+                    cachedSchema != CacheSchema || values.Count == 0)
                     return null;
 
                 return new GlobalsDatabase(cachedVersion, values);
@@ -281,6 +291,7 @@ namespace iFruitJailbreak
                 sb.AppendLine("; iFruit Jailbreak cached global indices - auto-generated, do not edit.");
                 sb.AppendLine("; Delete this file to force a fresh download.");
                 sb.AppendLine("version=" + detected);
+                sb.AppendLine("dbschema=" + CacheSchema.ToString(CultureInfo.InvariantCulture));
                 foreach (KeyValuePair<string, int> kv in db._values)
                     sb.AppendLine(kv.Key + "=" + kv.Value.ToString(CultureInfo.InvariantCulture));
 

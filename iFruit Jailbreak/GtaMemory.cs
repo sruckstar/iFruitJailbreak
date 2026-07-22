@@ -1,3 +1,5 @@
+using System;
+
 namespace iFruitJailbreak
 {
     internal static class GtaMemory
@@ -151,7 +153,15 @@ namespace iFruitJailbreak
         internal static readonly int PhoneScaleformHandleGlobal = G("PhoneScaleformHandleGlobal");
 
         internal static readonly int ContactListRowMapBase = G("ContactListRowMapBase");
-        internal const int ContactListRowCount = 221;
+
+        // Number of character-sheet entries the game scans when building the
+        // contact list ("while (i < N)" in appcontacts). Grows with title
+        // updates as R* adds characters: 172 on 1.50 up to 222 on 1.73.
+        // Slots at or above it are never scanned, so both the row map size
+        // and the free-slot pool must stay below this bound.
+        internal static readonly int CharSheetScanCount = G("CharSheetScanCount");
+
+        internal static readonly int ContactListRowCount = Math.Min(221, CharSheetScanCount);
 
         internal static readonly int CallViewIndexGlobal = G("CallViewIndexGlobal");
 
@@ -166,7 +176,7 @@ namespace iFruitJailbreak
         internal static readonly int CallAnswerTimeGlobal = G("CallAnswerTimeGlobal");
         internal static readonly int CallBusyTimeoutGlobal = G("CallBusyTimeoutGlobal");
 
-        internal const int ContactSlotPoolTop = 220;
+        internal static readonly int ContactSlotPoolTop = Math.Min(220, CharSheetScanCount - 1);
         internal const int ContactSlotPoolBottom = 162;
 
         internal static bool IsReservedSlot(int slot)

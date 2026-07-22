@@ -12,8 +12,67 @@ namespace iFruitJailbreak
         private static readonly Dictionary<int, List<string>> _slotTextures
             = new Dictionary<int, List<string>>();
 
+        /// <summary>
+        /// Sends <paramref name="message"/> as literal text, capped at 297
+        /// bytes (3 chunks x 99). To send a GXT key and let the game render
+        /// the label itself, with no cap, use <see cref="SendLabel"/>.
+        /// </summary>
+        /// <remarks>
+        /// This exact signature is kept so scripts compiled against older
+        /// releases keep binding - do not fold it into the overload below by
+        /// giving <c>allowGxtLabel</c> a default value, that removes the
+        /// 4-argument method from the assembly and breaks them at runtime.
+        /// It also has to keep sending literally: auto-detecting labels here
+        /// would silently reroute an existing script whose message happens to
+        /// look like a key ("WASTED", "ATM") to completely different text.
+        /// </remarks>
         public static int Send(string message, int senderID, int recipientID = -1,
                                string customSenderName = null)
+        {
+            return Send(message, senderID, recipientID, customSenderName, false);
+        }
+
+        /// <summary>
+        /// Same as <see cref="Send(string,int,int,string)"/>, but with
+        /// <paramref name="allowGxtLabel"/> set the message is sent through
+        /// <see cref="SendLabel"/> when it is a resolvable GXT key - see
+        /// <see cref="GxtInject.IsValidLabel"/> for what counts as one.
+        /// </summary>
+        public static int Send(string message, int senderID, int recipientID,
+                               string customSenderName, bool allowGxtLabel)
+        {
+            if (allowGxtLabel && GxtInject.IsValidLabel(message))
+                return SendLabel(message, senderID, recipientID, customSenderName);
+
+            List<string> chunks = SplitMessage(message, GtaMemory.ChunkMaxBytes);
+            if (chunks.Count > GtaMemory.MaxChunks)
+                chunks = chunks.GetRange(0, GtaMemory.MaxChunks);
+
+            return Emit("CELL_EMAIL_BCON", chunks, message, senderID, recipientID,
+                        customSenderName);
+        }
+
+        // Sends a message whose whole body comes from a GXT label instead of
+        // literal chunks - the path the game itself uses for its long texts.
+        // No 99-byte / 3-chunk cap applies here.
+        public static int SendLabel(string gxtLabel, int senderID, int recipientID = -1,
+                                    string customSenderName = null)
+        {
+            if (string.IsNullOrEmpty(gxtLabel))
+                return -1;
+
+            // Scan the resolved text, not the key, so img:// dictionaries
+            // embedded in the GXT entry still get requested.
+            return Emit(gxtLabel, new List<string>(),
+                        Game.GetLocalizedString(gxtLabel) ?? "",
+                        senderID, recipientID, customSenderName);
+        }
+
+        // Writes one message into a free slot. `label` goes into f_0; `chunks`
+        // are the literal substrings it consumes (empty for a pure-label message).
+        // `textureSource` is the text scanned for img:// texture dictionaries.
+        private static int Emit(string label, List<string> chunks, string textureSource,
+                                int senderID, int recipientID, string customSenderName)
         {
             int freeSlot = FindFreeSlot();
             if (freeSlot == -1)
@@ -24,19 +83,15 @@ namespace iFruitJailbreak
                 ? recipientID
                 : GlobalVariable.Get(GtaMemory.PhoneOwnerIndex).Read<int>();
             if (phoneOwner < 0 || phoneOwner > 2)
-                phoneOwner = 0; 
+                phoneOwner = 0;
 
             ClearSlot(freeSlot);
 
-            List<string> chunks = SplitMessage(message, GtaMemory.ChunkMaxBytes);
-            if (chunks.Count > GtaMemory.MaxChunks)
-                chunks = chunks.GetRange(0, GtaMemory.MaxChunks);
+            WriteString(targetSlot + 0, label, GtaMemory.ChunkFieldCapacity);
 
-            WriteString(targetSlot + 0, "CELL_EMAIL_BCON", GtaMemory.ChunkFieldCapacity);
+            GlobalVariable.Get(targetSlot + 32).Write<int>(chunks.Count > 0 ? 1 : 0);
 
-            GlobalVariable.Get(targetSlot + 32).Write<int>(1);
-
-            WriteString(targetSlot + 33, chunks.Count > 0 ? chunks[0] : "",
+            WriteString(targetSlot + 33, chunks.Count > 0 ? chunks[0] : "NULL",
                         GtaMemory.ChunkFieldCapacity);
 
             int additionalStrings = Math.Max(0, chunks.Count - 1);
@@ -68,7 +123,7 @@ namespace iFruitJailbreak
             GlobalVariable.Get(targetSlot + 24).Write<int>(GtaMemory.TxtMsgStateActive);
             GlobalVariable.Get(targetSlot + 99 + 1 + phoneOwner).Write<int>(1);
 
-            RequestMessageTextures(freeSlot, message);
+            RequestMessageTextures(freeSlot, textureSource ?? "");
 
             GlobalVariable.Get(GtaMemory.TxtMsgFreeIndexGlobal).Write<int>(freeSlot);
             GlobalVariable.Get(GtaMemory.TxtMsgHeadshotIdGlobal).Write<int>(0);
@@ -98,6 +153,7 @@ namespace iFruitJailbreak
                 GlobalVariable.Get(targetSlot + 99 + 1 + r).Write<int>(0);
 
             ReleaseMessageTextures(slotId);
+            GxtInject.ReleaseSlot(slotId);
             return true;
         }
 
@@ -148,6 +204,7 @@ namespace iFruitJailbreak
                 for (int r = 0; r <= 2; r++)
                     GlobalVariable.Get(slotBase + 99 + 1 + r).Write<int>(0);
                 ReleaseMessageTextures(oldest);
+                GxtInject.ReleaseSlot(oldest);
             }
             return oldest;
         }

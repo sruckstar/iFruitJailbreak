@@ -53,6 +53,25 @@ For contacts the library goes a step further: because the phonebook, the *DIALIN
 1. Copy `iFruit Jailbreak.dll` to your GTA V `scripts/` folder
 2. Add `using iFruitJailbreak;` in your script file.
 
+## Version support (automatic)
+
+The global-variable indices this library writes into shift between GTA V title
+updates. Instead of hard-coding them, the mod keeps them in
+[`ifruit_globals.ini`](ifruit_globals.ini), a version-keyed database hosted in
+this repository.
+
+On first use the mod reads the running GTA Online version
+(`GET_ONLINE_VERSION`), downloads the matching section and caches it in
+`scripts/ifruit_globals`. That cache is reused on every later launch and is
+only refetched when the game version changes or the cache file is deleted, so
+there is no per-launch download. If the running version has no section in the
+database, the mod raises an exception and the script stops.
+
+**Adding a new version** (including builds **below 1.72**): copy an existing
+`[x.xx]` block in `ifruit_globals.ini`, change the header to the new version
+and fill in its indices. No code change or rebuild is required — clients pick
+it up on their next version change.
+
 ## Quick Start
 
 ```csharp

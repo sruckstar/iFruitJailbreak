@@ -51,6 +51,11 @@ namespace iFruitJailbreak
 
             ClearSlot(slot);
 
+            // Registered before the claim marker goes down: scripts run on
+            // separate fibers, so a sweep from another one must never see the
+            // marker without an owner and reclaim the slot out from under us.
+            _slotInfo[slot] = new ContactInfo { CustomText = customText, IconTxd = iconLabel };
+
             WriteIdentity(slot, customText, iconLabel);
             WriteSortKey(slot, sortKey);
             WriteClaimMarker(slot, GtaMemory.ClaimMarkerValue);
@@ -62,9 +67,7 @@ namespace iFruitJailbreak
                 SetPresenceForOwner(slot, owner, true);
             }
 
-            _slotInfo[slot] = new ContactInfo { CustomText = customText, IconTxd = iconLabel };
-
-            return slot; 
+            return slot;
         }
 
         private static int FindFreeSlot()
@@ -107,14 +110,22 @@ namespace iFruitJailbreak
                 ResetCallState();
         }
 
-        private static bool _orphansReclaimed;
+        // A claimed slot with no _slotInfo entry belongs to nobody: either it
+        // survived a game reload, or the script that added it was aborted
+        // (an unhandled exception in ANY consuming script kills it mid-run).
+        // Such a slot stays listed in the phone as a blank row that always
+        // reports BUSY, because no live script paints or answers it. So the
+        // sweep has to keep running, not just fire once at startup - back
+        // then a second script was often still alive and holding the flag.
+        private static int _nextOrphanSweepTime;
+        private const int OrphanSweepIntervalMs = 2000;
 
         public static void Update()
         {
             int phoneState = GlobalVariable.Get(GtaMemory.PhoneStateGlobal).Read<int>();
             int callee = GlobalVariable.Get(GtaMemory.ContactInvolvedInCallGlobal).Read<int>();
 
-            if (!_orphansReclaimed)
+            if (Game.GameTime >= _nextOrphanSweepTime)
             {
                 for (int slot = GtaMemory.ContactSlotPoolTop; slot >= GtaMemory.ContactSlotPoolBottom; slot--)
                 {
@@ -123,7 +134,7 @@ namespace iFruitJailbreak
                     if (IsOrphanedClaim(slot))
                         ClearSlot(slot);
                 }
-                _orphansReclaimed = true;
+                _nextOrphanSweepTime = Game.GameTime + OrphanSweepIntervalMs;
             }
 
             MonitorContactList(phoneState);

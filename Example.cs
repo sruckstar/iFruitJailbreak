@@ -17,6 +17,9 @@ namespace iFruitAddon
         {
             KeyDown += OnKeyDown;
             Tick += OnTick;
+
+            //SPIKE: never leave a rewritten GXT label behind.
+            Aborted += (s, e) => GxtInject.RestoreAll();
         }
 
         //Add new contacts
@@ -69,6 +72,41 @@ namespace iFruitAddon
                 appTextMessage.Send(text, MessageSender.Martin);
 
                 appMail.SendStrID(33, 33, MailSender.EpsilonStore);
+            }
+
+            //SPIKE: dump the longest GXT labels to scripts/ifruit_gxt_spike.log
+            //so we can see what donor capacity the game actually ships.
+            if (e.KeyCode == Keys.K)
+            {
+                GxtInject.LogLongestLabels();
+                GTA.UI.Screen.ShowSubtitle("GXT scan written to ifruit_gxt_spike.log");
+            }
+
+            //Send an existing GXT key instead of literal text: the game
+            //renders the label itself, so the 297-byte cap does not apply.
+            //Send() never does this on its own - a message that happens to
+            //look like a key must stay literal - so ask for it explicitly.
+            if (e.KeyCode == Keys.J)
+            {
+                appTextMessage.SendLabel("DLYBTTXTMAR1", MessageSender.Maude);
+            }
+
+            //SPIKE: send a message far longer than the 297-byte chunk limit
+            //by injecting it into a donor label.
+            if (e.KeyCode == Keys.L)
+            {
+                string longText = "So, you are a \"bail enforcement agent\" now. Very good. "
+                    + "I have a long list of \"fugitives\" I need some help with. I will send "
+                    + "you a target, if you can \"capture\" them I will pay a good rate. Just "
+                    + "make sure you capture them fatally. And don't take their body to the "
+                    + "authorities. If you help me to send just the right message by "
+                    + "\"capturing\" them using my preferred weapon I will give you a bonus. "
+                    + "Interested? Good. I will be in touch.";
+
+                int slot = GxtInject.SendLong(longText, MessageSender.Martin);
+                GTA.UI.Screen.ShowSubtitle(slot >= 0
+                    ? "Long SMS sent to slot " + slot
+                    : "Long SMS failed - see ifruit_gxt_spike.log");
             }
         }
     }

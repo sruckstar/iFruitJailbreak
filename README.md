@@ -31,7 +31,7 @@ For contacts the library goes a step further: because the phonebook, the *DIALIN
 - Delete injected SMS messages by slot ID
 - Safe multi-frame message splitting for long texts (up to 3 × 63 UTF-8 bytes)
 
-**Contacts** *(new)*
+**Contacts**
 
 - Add phonebook contacts with a custom name (any length on screen) and a custom icon
 - Choose an icon from ~230 built-in character textures via `appContacts.ContactIcon`

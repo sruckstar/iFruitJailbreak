@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -22,23 +23,46 @@ namespace iFruitJailbreak
     /// <summary>
     /// Resolves the global-variable indices for the current GTA version.
     ///
+    /// GTA V ships in two editions - Legacy (<c>GTA5.exe</c>) and Enhanced
+    /// (<c>GTA5_Enhanced.exe</c>) - whose script builds place the same global
+    /// arrays at different indices, even at the same Online version. The mod
+    /// detects the running edition from the game executable name and reads
+    /// from the matching database: <c>ifruit_globals.ini</c> for Legacy,
+    /// <c>ifruit_globals_enhanced.ini</c> for Enhanced.
+    ///
     /// On first use the mod reads the GTA Online content version
-    /// (GET_ONLINE_VERSION), downloads <c>ifruit_globals.ini</c> from GitHub
-    /// and picks the matching section. The result is cached next to the DLL
-    /// in <c>scripts/ifruit_globals</c> together with the game version, so it
-    /// is not fetched again unless the version changes or the cache is lost.
+    /// (GET_ONLINE_VERSION), downloads that file from GitHub and picks the
+    /// matching section. The result is cached next to the DLL in
+    /// <c>scripts/ifruit_globals</c> (or <c>ifruit_globals_enhanced</c>)
+    /// together with the game version, so it is not fetched again unless the
+    /// version changes or the cache is lost. Using a separate cache file per
+    /// edition keeps the two from colliding if the same machine runs both.
     ///
     /// If the detected version has no section on GitHub a
     /// <see cref="GlobalsVersionException"/> is thrown.
     /// </summary>
     internal sealed class GlobalsDatabase
     {
-        // Raw file on the default (main) branch of the repository.
-        private const string RepoRawUrl =
-            "https://raw.githubusercontent.com/sruckstar/iFruitJailbreak/main/ifruit_globals.ini";
+        // Which GTA V edition we are running under, decided once from the
+        // game executable name (see DetectEnhanced).
+        private static readonly bool Enhanced = DetectEnhanced();
 
-        // Cache file, written to the scripts folder next to this DLL.
-        private const string CacheFileName = "ifruit_globals";
+        // Raw files on the default (main) branch of the repository, one per
+        // edition. The Enhanced indices are extracted from the decompiled
+        // Enhanced scripts (github.com/acidlabsdev/gtav-enhanced-scripts).
+        private const string RepoRawUrlLegacy =
+            "https://raw.githubusercontent.com/sruckstar/iFruitJailbreak/main/ifruit_globals.ini";
+        private const string RepoRawUrlEnhanced =
+            "https://raw.githubusercontent.com/sruckstar/iFruitJailbreak/main/ifruit_globals_enhanced.ini";
+
+        // Cache files, written to the scripts folder next to this DLL. The
+        // ".ini" suffix appended to CacheFileName is also the GitHub filename.
+        private const string CacheFileNameLegacy = "ifruit_globals";
+        private const string CacheFileNameEnhanced = "ifruit_globals_enhanced";
+
+        // Edition-selected source URL and cache file used everywhere below.
+        private static string RepoRawUrl => Enhanced ? RepoRawUrlEnhanced : RepoRawUrlLegacy;
+        private static string CacheFileName => Enhanced ? CacheFileNameEnhanced : CacheFileNameLegacy;
 
         // Bumped whenever the mod starts requiring a key that older caches
         // lack (e.g. CharSheetScanCount). A cache with a different schema is
@@ -88,7 +112,8 @@ namespace iFruitJailbreak
             if (resolved == null)
             {
                 throw new GlobalsVersionException(
-                    $"iFruit Jailbreak: GTA version '{detected}' is not supported. " +
+                    $"iFruit Jailbreak: GTA version '{detected}' " +
+                    $"({(Enhanced ? "Enhanced" : "Legacy")}) is not supported. " +
                     $"No matching section exists in '{CacheFileName}.ini' on GitHub - " +
                     "add one for this version and try again.");
             }
@@ -101,6 +126,23 @@ namespace iFruitJailbreak
         // ------------------------------------------------------------------
         // Version detection
         // ------------------------------------------------------------------
+
+        // True when running GTA V Enhanced, decided from the host process
+        // executable name: the game runs this DLL, so the main module is
+        // "GTA5_Enhanced.exe" on Enhanced and "GTA5.exe" on Legacy. If the
+        // module name cannot be read we assume Legacy (the original target).
+        private static bool DetectEnhanced()
+        {
+            try
+            {
+                string module = Process.GetCurrentProcess().MainModule?.ModuleName ?? string.Empty;
+                return module.IndexOf("enhanced", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         // GET_ONLINE_VERSION, hash 0xFCA9373EF340AC0A. Returns "" when unknown.
         private static string GetOnlineVersion()

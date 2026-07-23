@@ -1,6 +1,6 @@
 # iFruit Jailbreak
 
-A C# library for GTA V (ScriptHookVDotNet) that injects **contacts, SMS messages and emails** directly into the player's in-game cellphone via low-level global variable memory manipulation.
+A C# library for GTA V (ScriptHookVDotNet) that injects **contacts, phone numbers, SMS messages and emails** directly into the player's in-game cellphone via low-level global variable memory manipulation.
 
 
 <center><img width="263" height="443" alt="phone" src="https://github.com/user-attachments/assets/6c407b0c-b7cb-4ca2-9428-e7f1b64f6702" /></center>
@@ -40,13 +40,21 @@ For contacts the library goes a step further: because the phonebook, the *DIALIN
 - Remove contacts by slot ID
 - Survives ScriptHookVDotNet reloads without leaving broken "ghost" contacts behind
 
+**Phone numbers** *(new)*
+
+- Register arbitrary phone numbers the player can dial on the keypad
+- Custom name and icon on the *DIALING…* and call screens, like a contact
+- Detect when the player dials a number, keep the call "connected", and end it from script
+- No slot is consumed — numbers cost nothing from the contact pool
+
 ## Requirements
 
 | Component | Version |
 |---|---|
 | .NET Framework | 4.8 |
 | ScriptHookVDotNet | 3.x (`ScriptHookVDotNet3.dll`) |
-| GTA V | version 1.72 or later |
+| GTA V Legacy (`GTA5.exe`) | Online 1.50 – 1.73 |
+| GTA V Enhanced (`GTA5_Enhanced.exe`) | Online 1.72 – 1.73 |
 
 ## Installation
 
@@ -56,21 +64,34 @@ For contacts the library goes a step further: because the phonebook, the *DIALIN
 ## Version support (automatic)
 
 The global-variable indices this library writes into shift between GTA V title
-updates. Instead of hard-coding them, the mod keeps them in
-[`ifruit_globals.ini`](ifruit_globals.ini), a version-keyed database hosted in
-this repository.
+updates, and the two editions of the game place them at different indices even
+at the same Online version. Instead of hard-coding them, the mod keeps them in
+version-keyed databases hosted in this repository — one per edition:
 
-On first use the mod reads the running GTA Online version
-(`GET_ONLINE_VERSION`), downloads the matching section and caches it in
-`scripts/ifruit_globals`. That cache is reused on every later launch and is
-only refetched when the game version changes or the cache file is deleted, so
-there is no per-launch download. If the running version has no section in the
+| Edition | Database | Cache file | Versions covered |
+|---|---|---|---|
+| Legacy (`GTA5.exe`) | [`ifruit_globals.ini`](ifruit_globals.ini) | `scripts/ifruit_globals` | 1.50 – 1.73 |
+| Enhanced (`GTA5_Enhanced.exe`) | [`ifruit_globals_enhanced.ini`](ifruit_globals_enhanced.ini) | `scripts/ifruit_globals_enhanced` | 1.72 – 1.73 |
+
+The edition is detected from the game executable name, so nothing needs to be
+configured. On first use the mod reads the running GTA Online version
+(`GET_ONLINE_VERSION`), downloads the matching database, picks the matching
+section and caches it. That cache is reused on every later launch and is only
+refetched when the game version changes or the cache file is deleted, so there
+is no per-launch download. If the running version has no section in the
 database, the mod raises an exception and the script stops.
 
-**Adding a new version** (including builds **below 1.72**): copy an existing
-`[x.xx]` block in `ifruit_globals.ini`, change the header to the new version
-and fill in its indices. No code change or rebuild is required — clients pick
-it up on their next version change.
+**Adding a new version:** copy an existing `[x.xx]` block in the database for
+your edition, change the header to the new version and fill in its indices.
+Every key in a block must be present in every section — see the comments at the
+top of each `.ini` for where each number comes from. No code change or rebuild
+is required; clients pick it up on their next version change.
+
+The indices are extracted from the decompiled game scripts published at
+[calamity-inc/GTA-V-Decompiled-Scripts](https://github.com/calamity-inc/GTA-V-Decompiled-Scripts)
+(Legacy) and
+[acidlabsdev/gtav-enhanced-scripts](https://github.com/acidlabsdev/gtav-enhanced-scripts)
+(Enhanced).
 
 ## Quick Start
 
@@ -85,9 +106,13 @@ appMail.SendStrID(33, 33, MailSender.EpsilonStore);
 
 // Contact: display name + icon. Returns the slot ID (or throws if the pool is full).
 int slot = appContacts.AddContact("Custom Contact", ContactIcon.SocialClub);
+
+// Phone number: digits the player can dial on the keypad + display name + icon.
+// Returns an id used to query the call state.
+int numberId = appDialer.RegisterNumber("310-2244", "Custom Contact", ContactIcon.SocialClub);
 ```
 
-Contacts require a per-frame `Update()` call — see the contacts section below.
+Contacts and phone numbers require a per-frame `Update()` call — see the sections below.
 
 See [WIKI](https://github.com/sruckstar/iFruitJailbreak/wiki) for the full API reference.
 
@@ -96,12 +121,19 @@ See [WIKI](https://github.com/sruckstar/iFruitJailbreak/wiki) for the full API r
 ```
 iFruit Jailbreak/
 ├── appContacts.cs          Contact injection, call hijack and Scaleform repaint
+├── appDialer.cs            Keypad-dialed phone numbers and their call hijack
 ├── appMail.cs              Email injection API and feed rendering
 ├── appTextMessage.cs       Core SMS injection engine
-├── GtaCharacter.cs         Character enum (Franklin / Michael / Trevor / NoCharacter)
-├── GtaMemory.cs            All global variable offsets and index constants
-├── SmsMessage.cs           SMS data model
-└── example.cs              Usage examples
+├── Collections.cs          ContactIcon / MessageSender / MailSender constants
+├── GlobalsDatabase.cs      Edition + version detection, ifruit_globals download and cache
+├── GtaMemory.cs            All global variable indices, resolved from the database
+└── GxtInject.cs            GXT label rewriting (long-message path)
+
+ifruit_globals.ini          Global index database - GTA V Legacy
+ifruit_globals_enhanced.ini Global index database - GTA V Enhanced
+Example.cs                  Usage examples
+DialerProbe.cs              Standalone read-only diagnostic for the dialed-number
+                            globals (Legacy 1.73 / b3889 indices, hard-coded)
 ```
 
 ---
@@ -183,6 +215,94 @@ public class Example : Script
 
 ---
 
+## Phone numbers
+
+A registered number is a number the player can **type on the phone keypad and
+call**, without it appearing in the phonebook. It costs no contact slot, so it
+is the cheap way to add a hotline, a mission dispatcher or a hidden easter-egg
+number.
+
+Unlike a contact, a number is not a table entry the mod can write: the game
+resolves typed digits against hard-coded logic in `appcontacts`. `appDialer`
+therefore registers nothing with the game and instead reacts to what the game
+leaves behind when *Call* is pressed — see [How it works](#phone-numbers-1).
+
+### Usage
+
+```csharp
+using GTA;
+using iFruitJailbreak;
+
+public class DialerExample : Script
+{
+    private int _numberId = -1;
+    private int _callEndTime = 0;
+
+    public DialerExample()
+    {
+        // Separators are ignored - only the digits are matched, so this
+        // matches whatever the player types on the keypad.
+        _numberId = appDialer.RegisterNumber("310-2244", "Hotline", ContactIcon.SocialClub);
+
+        Tick += OnTick;
+    }
+
+    private void OnTick(object sender, System.EventArgs e)
+    {
+        // Required every frame: detects dialed numbers and services the call.
+        appDialer.Update();
+
+        // Player just pressed Call on our number.
+        if (appDialer.JustDialed(_numberId))
+            GTA.UI.Screen.ShowSubtitle("Dialing the hotline...");
+
+        // The call went through.
+        if (appDialer.JustConnected(_numberId))
+        {
+            _callEndTime = Game.GameTime + 5000; // hang up after 5s
+            GTA.UI.Screen.ShowSubtitle("Hotline: we hear you.");
+        }
+
+        // Still on the call - end it on our schedule.
+        if (appDialer.IsInCall(_numberId) && Game.GameTime > _callEndTime)
+        {
+            appDialer.EndCall();
+            GTA.UI.Screen.ShowSubtitle("The call has ended.");
+        }
+    }
+}
+```
+
+> Register numbers the game does not already know. Before the phone starts
+> ringing, `appcontacts` matches the typed digits against the numbers it owns —
+> every contact's own number, its dialable-number table, and the cheat codes —
+> and routes the call itself if one hits. `appDialer` only sees digits that
+> resolve to nothing, which is exactly what an invented number does.
+
+`appDialer` and `appContacts` are independent — each keeps its own state and
+each needs its own `Update()` call if you use both.
+
+### API
+
+| Member | Description |
+|---|---|
+| `int RegisterNumber(string digits, string displayName, string icon = ContactIcon.Default)` | Registers a keypad number and returns an id used with the query methods below. `digits` may contain any separators (`"1-310-22-44"`) — only the digits are matched. `displayName` is shown in full on the call screen. `icon` is a character texture name — use `ContactIcon.*`. Throws `ArgumentException` if `digits` has no digits, `displayName` is empty or `icon` is too long; throws `InvalidOperationException` if the running version has no `DialedNumberArray` index. |
+| `void UnregisterNumber(int id)` | Removes a number previously registered. If a call to it is in progress the hijack is dropped — the ring stops and the mod stops tracking the call. Use `EndCall()` first if you want the phone returned to the home screen. |
+| `void Update()` | **Call every frame.** Detects dialed numbers and runs the call state machine. |
+| `bool JustDialed(int id)` | `true` for one frame, when the player dials `id`. |
+| `bool JustConnected(int id)` | `true` for one frame, when the call to `id` connects. |
+| `bool IsInCall(int id)` | `true` while the call to `id` is connected. |
+| `bool IsDialing(int id)` | `true` while the call to `id` is still ringing. |
+| `void EndCall()` | Ends the active hijacked call and returns the phone to the home screen. |
+| `int DialingTimeMs` | How long the *DIALING…* screen rings before connecting (default `4000`). Separate from `appContacts.DialingTimeMs`. |
+
+> `RegisterNumber` is the only member that can throw for an unsupported game
+> version. Every section in both databases currently carries `DialedNumberArray`,
+> so this only happens on a version added later whose section omits the key —
+> wrap the call in a `try`/`catch` if your script must keep working there.
+
+---
+
 ## How It Works
 
 ### Messaging
@@ -234,6 +354,45 @@ Any exit from a hijacked call forces the phone back to the home screen. This is 
 #### 4. Surviving script reloads
 
 The character sheet lives in the game's memory and persists across a ScriptHookVDotNet reload, but the library's in-memory state does not. To avoid leaving behind an empty, permanently-BUSY "ghost" contact, `AddContact` stamps an ownership marker (`0x69467202`) into the unused `f_2` field. After a reload the fresh instance recognizes any slot carrying that marker but unknown to the current session as an **orphan** and clears it — on the first `Update()`, during `SweepStalePoolSlots()`, and when scanning for a free slot. Real game contacts never carry the marker and are always left untouched.
+
+### Phone numbers
+
+A keypad number cannot be injected the way a contact can: there is no writable
+table behind it. When the player presses *Call*, `appcontacts` resolves the
+typed digits itself — it compares them against the number of every character in
+the sheet and against its own 37-entry table (`Global_8821`), both read through
+`GET_FILENAME_FOR_AUDIO_CONVERSATION`, and separately against the cheat-code
+table — and only then decides whom the phone is calling.
+
+What it *does* leave behind is enough to hijack. Right before entering the
+dialing state it writes the typed digits into a per-owner array and marks the
+callee as the "unknown number" pseudo-slot:
+
+```c
+// appcontacts.c, Legacy b3889 (Online 1.73)
+Global_10293[Global_21649 /*4*/] = { cLocal_102 };   // typed digits, TEXT_LABEL_15
+Global_8817 = 144;                                   // callee = unknown number
+```
+
+On the Enhanced builds the same two lines appear with the decompiler printing
+the enum name instead of the raw constant (`Global_8817 = _CHAR_VIRTUAL_MP;`),
+which is worth knowing when grepping a new build for these indices.
+
+`appDialer` watches exactly those two signals. Each frame it checks for phone
+state *dialing* (10) with callee `144`, reads the digits back out of
+`DialedNumberArray[owner]`, strips everything that is not a digit and compares
+against the registered numbers. On a match it takes over the call from that
+point on: it forces the connected state, plays the ring, runs its own
+`DialingTimeMs` timer before flipping to *connected*, and repaints the
+*DIALING…* / call screens through the same literal-string Scaleform path the
+contacts code uses — so the number gets a full custom name and icon. `EndCall`
+reproduces the native hang-up sequence, identically to `appContacts`.
+
+The base index of that array is the `DialedNumberArray` key in the version
+database. It is the one optional key: a section that omits it simply disables
+`appDialer` on that version while contacts, SMS and email keep working. On
+every Legacy build from 1.50 to 1.73 it sits exactly **87** above
+`LastTxtMsgSenderGlobal`, which is a handy cross-check when adding a version.
 
 ## SMS Slot Limits
 

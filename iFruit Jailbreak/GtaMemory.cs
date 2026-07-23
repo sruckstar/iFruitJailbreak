@@ -28,6 +28,11 @@ namespace iFruitJailbreak
         // Fetches a version-specific index by its database key.
         private static int G(string key) => Globals.Get(key);
 
+        // Optional key: returns fallback when the running version omits it, so
+        // a feature that depends on it can degrade instead of aborting the
+        // whole library at type-init time.
+        private static int GOpt(string key, int fallback) => Globals.GetOptional(key, fallback);
+
         // ------------------------------------------------------------------
         // SMS feed (cellphone_controller text-message array)
         // ------------------------------------------------------------------
@@ -190,6 +195,34 @@ namespace iFruitJailbreak
         internal static int CharSheetField(int character, int fieldOffset)
         {
             return CharSheetBase + 1 + character * CharSheetStride + fieldOffset;
+        }
+
+        // ------------------------------------------------------------------
+        // Keypad-dialed numbers (appDialer)
+        //
+        // When the player types a number on the phone keypad and presses call,
+        // appcontacts.c persists the typed digits into the per-owner array
+        // Global_10293[owner] (stride 4, a TEXT_LABEL_15) and sets the
+        // "contact involved in call" global to the KeypadDialSlot pseudo-slot
+        // (144) before the phone enters the dialing state. appDialer reads the
+        // string back to detect custom numbers. See phone-number research.
+        //
+        // DialedNumberArray is OPTIONAL: a version whose section omits it
+        // returns -1 here, which disables appDialer on that version while the
+        // rest of the library keeps working.
+        // ------------------------------------------------------------------
+
+        internal static readonly int DialedNumberArray = GOpt("DialedNumberArray", -1);
+        internal const int DialedNumberStride = 4;
+        internal const int DialedNumberCapacity = 16;
+        internal const int KeypadDialSlot = 144;
+
+        internal static bool DialerSupported => DialedNumberArray >= 0;
+
+        // Global index of the dialed-number string for a given phone owner.
+        internal static int DialedNumberField(int owner)
+        {
+            return DialedNumberArray + 1 + owner * DialedNumberStride;
         }
     }
 }

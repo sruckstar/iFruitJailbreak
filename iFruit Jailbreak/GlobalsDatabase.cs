@@ -66,8 +66,9 @@ namespace iFruitJailbreak
 
         // Bumped whenever the mod starts requiring a key that older caches
         // lack (e.g. CharSheetScanCount). A cache with a different schema is
-        // discarded and the database is downloaded again.
-        private const int CacheSchema = 2;
+        // discarded and the database is downloaded again. Bumped to 3 so
+        // existing 1.73 caches are refetched and pick up DialedNumberArray.
+        private const int CacheSchema = 3;
 
         private readonly Dictionary<string, int> _values;
 
@@ -89,6 +90,17 @@ namespace iFruitJailbreak
             throw new GlobalsVersionException(
                 $"iFruit Jailbreak: global index '{key}' is missing for GTA version '{Version}'. " +
                 $"Add it to '{CacheFileName}.ini' on GitHub.");
+        }
+
+        /// <summary>
+        /// Returns the index for <paramref name="key"/>, or <paramref name="fallback"/>
+        /// when the section omits it. For optional, feature-specific keys (e.g.
+        /// DialedNumberArray) that must not abort GtaMemory on versions that
+        /// have not filled them in yet.
+        /// </summary>
+        internal int GetOptional(string key, int fallback)
+        {
+            return _values.TryGetValue(key, out int value) ? value : fallback;
         }
 
         // ------------------------------------------------------------------

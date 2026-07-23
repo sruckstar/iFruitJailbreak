@@ -52,6 +52,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="appContacts.cs" />
+    <Compile Include="appDialer.cs" />
     <Compile Include="appMail.cs" />
     <Compile Include="appTextMessage.cs" />
     <Compile Include="Collections.cs" />

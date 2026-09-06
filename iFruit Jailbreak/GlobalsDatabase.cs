@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -66,9 +66,11 @@ namespace iFruitJailbreak
 
         // Bumped whenever the mod starts requiring a key that older caches
         // lack (e.g. CharSheetScanCount). A cache with a different schema is
-        // discarded and the database is downloaded again. Bumped to 3 so
-        // existing 1.73 caches are refetched and pick up DialedNumberArray.
-        private const int CacheSchema = 3;
+        // discarded and the database is downloaded again. Bumped to 5 for the
+        // appHome keys: an older cache omits AppSlotGridPageBase, and the
+        // fallback that omission selects reads the wrong global on every
+        // version except Legacy 1.70-1.73.
+        private const int CacheSchema = 5;
 
         private readonly Dictionary<string, int> _values;
 

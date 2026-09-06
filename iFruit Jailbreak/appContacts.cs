@@ -32,7 +32,7 @@ namespace iFruitJailbreak
         public static int DialingTimeMs = 4000;
         public static int DefaultSortKey = 4900;
 
-        public static int AddContact(string customText, string iconLabel = ContactIcon.Default, bool allOwners = true, int sortKey = -1)
+        public static int AddContact(string customText, string iconLabel = ContactIcon.Default, bool allOwners = true, int sortKey = -1, bool listed = true)
         {
             if (string.IsNullOrEmpty(customText))
                 throw new ArgumentException("customText cannot be empty.", nameof(customText));
@@ -56,6 +56,10 @@ namespace iFruitJailbreak
             // marker without an owner and reclaim the slot out from under us.
             _slotInfo[slot] = new ContactInfo { CustomText = customText, IconTxd = iconLabel };
 
+            // DIA_/HC_N_/WEB_ dictionaries are not resident like CHAR_ ones;
+            // without a stream-in request the phone draws a blank picture.
+            IconTextures.Request(iconLabel);
+
             WriteIdentity(slot, customText, iconLabel);
             WriteSortKey(slot, sortKey);
             WriteClaimMarker(slot, GtaMemory.ClaimMarkerValue);
@@ -64,7 +68,7 @@ namespace iFruitJailbreak
             for (int i = 0; i < ownersTo; i++)
             {
                 int owner = allOwners ? i : Owner;
-                SetPresenceForOwner(slot, owner, true);
+                SetPresenceForOwner(slot, owner, listed);
             }
 
             return slot;
@@ -100,11 +104,13 @@ namespace iFruitJailbreak
 
         public static void RemoveContact(int slot)
         {
-            if (!_slotInfo.ContainsKey(slot))
+            ContactInfo info;
+            if (!_slotInfo.TryGetValue(slot, out info))
                 return;
 
             ClearSlot(slot);
             _slotInfo.Remove(slot);
+            IconTextures.Release(info.IconTxd);
 
             if (_activeSlot == slot)
                 ResetCallState();
@@ -336,13 +342,54 @@ namespace iFruitJailbreak
                 .Read<int>();
         }
 
+        /// <summary>
+        /// The display name written into <paramref name="slot"/>, or an empty
+        /// string when the slot holds no contact. Reads the char sheet rather
+        /// than the mod's own registry, so it also answers for slots added by
+        /// an earlier session.
+        /// </summary>
+        public static string GetContactName(int slot)
+        {
+            ContactInfo info;
+            if (_slotInfo.TryGetValue(slot, out info))
+                return info.CustomText;
+
+            return ReadLabel(slot);
+        }
+
+        /// <summary>
+        /// The icon texture name written into <paramref name="slot"/>, falling
+        /// back to <see cref="ContactIcon.Default"/> when the slot carries none.
+        /// </summary>
+        public static string GetContactIcon(int slot)
+        {
+            ContactInfo info;
+            if (_slotInfo.TryGetValue(slot, out info))
+                return info.IconTxd;
+
+            string icon = ReadIcon(slot);
+            return string.IsNullOrEmpty(icon) ? ContactIcon.Default : icon;
+        }
+
+        private static string ReadIcon(int slot)
+        {
+            return ReadCharSheetString(slot, GtaMemory.CharSheetIconOffset, GtaMemory.CharSheetIconCapacity);
+        }
+
         private static string ReadLabel(int slot)
         {
-            IntPtr addr = GlobalVariable.Get(GtaMemory.CharSheetField(slot, GtaMemory.CharSheetLabelOffset)).MemoryAddress;
+            return ReadCharSheetString(slot, GtaMemory.CharSheetLabelOffset, GtaMemory.CharSheetLabelCapacity);
+        }
+
+        // Char-sheet strings are fixed-width NUL-terminated TEXT_LABELs, so the
+        // read is bounded by the field capacity and cut at the terminator.
+        private static string ReadCharSheetString(int slot, int fieldOffset, int capacity)
+        {
+            IntPtr addr = GlobalVariable.Get(GtaMemory.CharSheetField(slot, fieldOffset)).MemoryAddress;
             if (addr == IntPtr.Zero)
                 return "";
 
-            string raw = Marshal.PtrToStringAnsi(addr, 16);
+            string raw = Marshal.PtrToStringAnsi(addr, capacity);
             if (string.IsNullOrEmpty(raw))
                 return "";
 

@@ -83,14 +83,23 @@ namespace iFruitJailbreak
 
             int id = _nextId++;
             _numbers[id] = new NumberInfo { Digits = normalized, DisplayName = displayName, IconTxd = icon };
+
+            // DIA_/HC_N_/WEB_ dictionaries are not resident like CHAR_ ones;
+            // without a stream-in request the call screen draws a blank picture.
+            IconTextures.Request(icon);
+
             return id;
         }
 
         /// <summary>Removes a number previously registered with <see cref="RegisterNumber"/>.</summary>
         public static void UnregisterNumber(int id)
         {
-            if (!_numbers.Remove(id))
+            NumberInfo info;
+            if (!_numbers.TryGetValue(id, out info))
                 return;
+
+            _numbers.Remove(id);
+            IconTextures.Release(info.IconTxd);
 
             if (_activeId == id)
                 ResetCallState();

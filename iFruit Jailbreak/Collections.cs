@@ -221,6 +221,348 @@ namespace iFruitJailbreak
         public const string Yohan = "CHAR_YOHAN";
         public const string Yusuf = "CHAR_YUSUF";
         public const string S24Maude = "CHAR_S24_MAUDE";
+
+        // Loaded-by-default pictures from the wiki list that were still missing.
+        public const string BankBol = "CHAR_BANK_BOL";
+        public const string BankFleeca = "CHAR_BANK_FLEECA";
+        public const string BlankEntry = "CHAR_BLANK_ENTRY";
+        public const string Blocked = "CHAR_BLOCKED";
+        public const string Bugstars = "CHAR_BUGSTARS";
+        public const string DetonatePhone = "CHAR_DETONATEPHONE";
+        public const string Epsilon = "CHAR_EPSILON";
+        public const string Facebook = "CHAR_FACEBOOK";
+        public const string MpArmyContact = "CHAR_MP_ARMY_CONTACT";
+        public const string MpBikerMechanic = "CHAR_MP_BIKER_MECHANIC";
+        public const string MpDetonatePhone = "CHAR_MP_DETONATEPHONE";
+        public const string MpFibContact = "CHAR_MP_FIB_CONTACT";
+        public const string MpJulio = "CHAR_MP_JULIO";
+        public const string MpMechanic = "CHAR_MP_MECHANIC";
+        public const string MpMexDocks = "CHAR_MP_MEX_DOCKS";
+        public const string MpMexLt = "CHAR_MP_MEX_LT";
+        public const string MpRayLavoy = "CHAR_MP_RAY_LAVOY";
+        public const string MpRoberto = "CHAR_MP_ROBERTO";
+        public const string MpSnitch = "CHAR_MP_SNITCH";
+        public const string Multiplayer = "CHAR_MULTIPLAYER";
+        public const string PropertyBarAirport = "CHAR_PROPERTY_BAR_AIRPORT";
+        public const string PropertyBarBayview = "CHAR_PROPERTY_BAR_BAYVIEW";
+        public const string PropertyBarCafeRojo = "CHAR_PROPERTY_BAR_CAFE_ROJO";
+        public const string PropertyBarCockotoos = "CHAR_PROPERTY_BAR_COCKOTOOS";
+        public const string PropertyBarEclipse = "CHAR_PROPERTY_BAR_ECLIPSE";
+        public const string PropertyBarFes = "CHAR_PROPERTY_BAR_FES";
+        public const string PropertyBarHiMen = "CHAR_PROPERTY_BAR_HI_MEN";
+        public const string PropertyBarIrish = "CHAR_PROPERTY_BAR_IRISH";
+        public const string PropertyBarLesBianco = "CHAR_PROPERTY_BAR_LES_BIANCO";
+        public const string PropertyBarMirrorPark = "CHAR_PROPERTY_BAR_MIRROR_PARK";
+        public const string PropertyBarSingletons = "CHAR_PROPERTY_BAR_SINGLETONS";
+        public const string PropertyBarUnbranded = "CHAR_PROPERTY_BAR_UNBRANDED";
+        public const string PropertyPlaneScrapYard = "CHAR_PROPERTY_PLANE_SCRAP_YARD";
+        public const string TaoTranslator = "CHAR_TAOTRANSLATOR";
+        public const string Youtube = "CHAR_YOUTUBE";
+    }
+
+    /// <summary>
+    /// Mission dialogue speaker pictures (DIA_*). Unlike CHAR_* these texture
+    /// dictionaries are NOT resident: they must be streamed in with
+    /// REQUEST_STREAMED_TEXTURE_DICT before the phone can draw them.
+    /// appContacts.AddContact and appDialer.RegisterNumber request them
+    /// automatically (see IconTextures).
+    /// </summary>
+    public static class DialogueIcon
+    {
+        public const string ACult = "DIA_ACULT";
+        public const string Agent14 = "DIA_AGENT14";
+        public const string Ah1Janitor = "DIA_AH1_JANITOR";
+        public const string Ah2Architect = "DIA_AH2_ARCHITECT";
+        public const string Alan = "DIA_ALAN";
+        public const string Anton = "DIA_ANTON";
+        public const string Army = "DIA_ARMY";
+        public const string Avery = "DIA_AVERY";
+        public const string Avi = "DIA_AVI";
+        public const string Avon = "DIA_AVON";
+        public const string BankMan = "DIA_BANKMAN";
+        public const string BankManager = "DIA_BANKMANAGER";
+        public const string Baygor = "DIA_BAYGOR";
+        public const string BestMen = "DIA_BESTMEN";
+        public const string BikeRental = "DIA_BIKERENTAL";
+        public const string Bogdan = "DIA_BOGDAN";
+        public const string Brad = "DIA_BRAD";
+        public const string CamCrew = "DIA_CAMCREW";
+        public const string Car3Actress = "DIA_CAR3_ACTRESS";
+        public const string Car3Director = "DIA_CAR3_DIRECTOR";
+        public const string Car3Samuel = "DIA_CAR3_SAMUEL";
+        public const string Casey = "DIA_CASEY";
+        public const string Clifford = "DIA_CLIFFORD";
+        public const string ComJane = "DIA_COMJANE";
+        public const string Construction = "DIA_CONSTRUCTION";
+        public const string Creed = "DIA_CREED";
+        public const string Customer = "DIA_CUSTOMER";
+        public const string Dealer = "DIA_DEALER";
+        public const string Driver = "DIA_DRIVER";
+        public const string Ext1Retriever = "DIA_EXT1_RETRIEVER";
+        public const string Fib2Mrk = "DIA_FIB2_MRK";
+        public const string FinGuru = "DIA_FINGURU";
+        public const string Gardener = "DIA_GARDENER";
+        public const string Gardening = "DIA_GARDENING";
+        public const string GeorginaCheng = "DIA_GEORGINA_CHENG";
+        public const string Goon = "DIA_GOON";
+        public const string Griff = "DIA_GRIFF";
+        public const string Groom = "DIA_GROOM";
+        public const string Guido = "DIA_GUIDO";
+        public const string H4EntPilot = "DIA_H4ENTPILOT";
+        public const string H4PartyCoupleF1 = "DIA_H4PARTYCOUPLEF1";
+        public const string H4PartyCoupleM1 = "DIA_H4PARTYCOUPLEM1";
+        public const string H4PartyGuy1 = "DIA_H4PARTYGUY1";
+        public const string H4Pilot2 = "DIA_H4PILOT2";
+        public const string HeiAgent1 = "DIA_HEIAGENT1";
+        public const string HeiBusiness = "DIA_HEIBUSINESS";
+        public const string HeiJetski = "DIA_HEIJETSKI";
+        public const string Hillbilly = "DIA_HILLBILLY";
+        public const string Hooker = "DIA_HOOKER";
+        public const string Hostage = "DIA_HOSTAGE";
+        public const string Huang = "DIA_HUANG";
+        public const string ImpoRage = "DIA_IMPORAGE";
+        public const string Informant = "DIA_INFORMANT";
+        public const string Janet = "DIA_JANET";
+        public const string Jerome = "DIA_JEROME";
+        public const string Jesus = "DIA_JESUS";
+        public const string JetPilot = "DIA_JETPILOT";
+        public const string Jock = "DIA_JOCK";
+        public const string JuanRubio = "DIA_JUANRUBIO";
+        public const string Karen = "DIA_KAREN";
+        public const string Kenneth = "DIA_KENNETH";
+        public const string Lamar = "DIA_LAMAR";
+        public const string Lenny = "DIA_LENNY";
+        public const string Lost = "DIA_LOST";
+        public const string LoveFist = "DIA_LOVEFIST";
+        public const string Madison = "DIA_MADISON";
+        public const string Maid = "DIA_MAID";
+        public const string Mani = "DIA_MANI";
+        public const string MarkFost = "DIA_MARKFOST";
+        public const string Maxim = "DIA_MAXIM";
+        public const string MaxSec = "DIA_MAXSEC";
+        public const string Melvin = "DIA_MELVIN";
+        public const string Met1Stalker = "DIA_MET1_STALKER";
+        public const string Mic = "DIA_MIC";
+        public const string Migrant = "DIA_MIGRANT";
+        public const string MilitaryBum = "DIA_MILITARYBUM";
+        public const string Milton = "DIA_MILTON";
+        public const string Mime = "DIA_MIME";
+        public const string MovieStar = "DIA_MOVIESTAR";
+        public const string MrsR = "DIA_MRSR";
+        public const string Natalia = "DIA_NATALIA";
+        public const string Ojbb1Trucker = "DIA_OJBB1_TRUCKER";
+        public const string Ojbb2Biker = "DIA_OJBB2_BIKER";
+        public const string Ojbb3XMech = "DIA_OJBB3_XMECH";
+        public const string Ojbb4ACult = "DIA_OJBB4_ACULT";
+        public const string Patricia = "DIA_PATRICIA";
+        public const string Pilot = "DIA_PILOT";
+        public const string Police = "DIA_POLICE";
+        public const string Popov = "DIA_POPOV";
+        public const string PoppyMich = "DIA_POPPYMICH";
+        public const string Princess = "DIA_PRINCESS";
+        public const string Pro1Clergy = "DIA_PRO1_CLERGY";
+        public const string Pro1HostF1 = "DIA_PRO1_HOSTF1";
+        public const string Pro1MichaelMask = "DIA_PRO1_MICHAELMASK";
+        public const string Pro1TrevorMask = "DIA_PRO1_TREVORMASK";
+        public const string Racer = "DIA_RACER";
+        public const string Re25Lacey = "DIA_RE25_LACEY";
+        public const string Re31aAirport = "DIA_RE31A_AIRPORT";
+        public const string Re31cHipster = "DIA_RE31C_HIPSTER";
+        public const string Re31eBride = "DIA_RE31E_BRIDE";
+        public const string Re44bPrisoner = "DIA_RE44B_PRISONER";
+        public const string RoccoPelosi = "DIA_ROCCOPELOSI";
+        public const string Sas1Hunter = "DIA_SAS1_HUNTER";
+        public const string Scientist = "DIA_SCIENTIST";
+        public const string Security = "DIA_SECURITY";
+        public const string Shop = "DIA_SHOP";
+        public const string Sp1Andy = "DIA_SP1_ANDY";
+        public const string SssCeleb1 = "DIA_SSSCELEB1";
+        public const string Tannoy = "DIA_TANNOY";
+        public const string TaoTranslator = "DIA_TAOTRANSLATOR";
+        public const string Target = "DIA_TARGET";
+        public const string Tennis = "DIA_TENNIS";
+        public const string Terry = "DIA_TERRY";
+        public const string Thornton = "DIA_THORNTON";
+        public const string TomEpsilon = "DIA_TOMEPSILON";
+        public const string Ton3Owner = "DIA_TON3_OWNER";
+        public const string Tour = "DIA_TOUR";
+        public const string Tourist = "DIA_TOURIST";
+        public const string TylerDix = "DIA_TYLERDIX";
+        public const string Ulp = "DIA_ULP";
+        public const string Victim = "DIA_VICTIM";
+        public const string Vincent = "DIA_VINCENT";
+        public const string Violet = "DIA_VIOLET";
+        public const string Willy = "DIA_WILLY";
+        public const string Zombie1 = "DIA_ZOMBIE1";
+    }
+
+    /// <summary>
+    /// Heist crew member pictures (HC_N_*). Not resident by default - they must
+    /// be streamed in with REQUEST_STREAMED_TEXTURE_DICT before use.
+    /// appContacts.AddContact and appDialer.RegisterNumber request them
+    /// automatically (see IconTextures).
+    /// </summary>
+    public static class HeistCrewIcon
+    {
+        public const string Arr = "HC_N_ARR";
+        public const string Che = "HC_N_CHE";
+        public const string Chr = "HC_N_CHR";
+        public const string Dar = "HC_N_DAR";
+        public const string Edd = "HC_N_EDD";
+        public const string Franklin = "HC_N_FRANKLIN";
+        public const string Gan = "HC_N_GAN";
+        public const string Get = "HC_N_GET";
+        public const string Gus = "HC_N_GUS";
+        public const string Hug = "HC_N_HUG";
+        public const string Kar = "HC_N_KAR";
+        public const string Krm = "HC_N_KRM";
+        public const string Lester = "HC_N_LESTER";
+        public const string Lif = "HC_N_LIF";
+        public const string Michael = "HC_N_MICHAEL";
+        public const string Nor = "HC_N_NOR";
+        public const string Pac = "HC_N_PAC";
+        public const string Pai = "HC_N_PAI";
+        public const string Ric = "HC_N_RIC";
+        public const string Tal = "HC_N_TAL";
+        public const string Trevor = "HC_N_TREVOR";
+    }
+
+    /// <summary>
+    /// Website / Bleeter profile pictures (WEB_*). Not resident by default -
+    /// they must be streamed in with REQUEST_STREAMED_TEXTURE_DICT before use.
+    /// appContacts.AddContact and appDialer.RegisterNumber request them
+    /// automatically (see IconTextures).
+    /// </summary>
+    public static class WebIcon
+    {
+        public const string AccountantTvShow = "WEB_ACCOUNTANTTVSHOW";
+        public const string AlamoSeaTouristBoard = "WEB_ALAMOSEATOURISTBOARD";
+        public const string AlDiNapoli = "WEB_ALDINAPOLI";
+        public const string AlphaDev87 = "WEB_ALPHADEV_87";
+        public const string AppAss = "WEB_APPASS";
+        public const string BahamaMamasWest = "WEB_BAHAMAMAMASWEST";
+        public const string BarbequeSpaceflight = "WEB_BARBEQUESPACEFLIGHT";
+        public const string Benefactor = "WEB_BENEFACTOR";
+        public const string BillAnthony = "WEB_BILLANTHONY";
+        public const string BillyBlue = "WEB_BILLYBLUE";
+        public const string BittersweetCellphone = "WEB_BITTERSWEETCELLPHONE";
+        public const string BrianLeatherDd = "WEB_BRIANLEATHERDD";
+        public const string BrotherAdrian = "WEB_BROTHERADRIAN";
+        public const string BruceSpade = "WEB_BRUCESPADE";
+        public const string BrucieK = "WEB_BRUCIE_K";
+        public const string BunueloAddict5 = "WEB_BUNUELOADDICT5";
+        public const string CashForDeadDreams = "WEB_CASHFORDEADDREAMS";
+        public const string ChadMulligan = "WEB_CHADMULLIGAN";
+        public const string CherenkovVodka = "WEB_CHERENKOVVODKA";
+        public const string ChumashKiki = "WEB_CHUMASH_KIKI";
+        public const string ClayPgJackson = "WEB_CLAYPGJACKSON";
+        public const string CluckinBell = "WEB_CLUCKINBELL";
+        public const string CowboyBecky = "WEB_COWBOY_BECKY";
+        public const string CreditCardConsolidationKings = "WEB_CREDITCARDCONSOLIDATIONKINGS"; // 32+ chars: does not fit the contact icon field
+        public const string CrevisOutdoorApparel = "WEB_CREVISOUTDOORAPPAREL";
+        public const string CrisFormage = "WEB_CRISFORMAGE";
+        public const string CunningStuntAcademy = "WEB_CUNNINGSTUNTACADEMY";
+        public const string DebbieBabes85 = "WEB_DEBBIEBABES85";
+        public const string DebraPuertoDelSol = "WEB_DEBRA_PUERTODELSOL";
+        public const string DelanceyMedua = "WEB_DELANCEYMEDUA";
+        public const string DigiFarm = "WEB_DIGIFARM";
+        public const string Doa = "WEB_DOA";
+        public const string DonTelford = "WEB_DONTELFORD";
+        public const string DrDaleJenkins = "WEB_DRDALEJENKINS";
+        public const string DrugObservationAgency = "WEB_DRUGOBSERVATIONAGENCY";
+        public const string DudeEatDog = "WEB_DUDEEATDOG";
+        public const string EColaSoftDrink = "WEB_ECOLASOFTDRINK";
+        public const string ElectroToke = "WEB_ELECTROTOKE";
+        public const string Eris = "WEB_ERIS";
+        public const string FabienLaRouche = "WEB_FABIENLAROUCHE";
+        public const string FacadeComputers = "WEB_FACADECOMPUTERS";
+        public const string FameOrShame = "WEB_FAMEORSHAME";
+        public const string FearFirst = "WEB_FEARFIRST";
+        public const string FootlongFreddie = "WEB_FOOTLONG_FREDDIE";
+        public const string Fruit = "WEB_FRUIT";
+        public const string FukuDad3 = "WEB_FUKUDAD3";
+        public const string GeraldinOk6 = "WEB_GERALDINOK6";
+        public const string GrapeseedCharlie = "WEB_GRAPESEEDCHARLIE";
+        public const string Honkers = "WEB_HONKERS";
+        public const string HushSmush = "WEB_HUSHSMUSH";
+        public const string ImpotentRage = "WEB_IMPOTENTRAGE";
+        public const string JackHowitzer = "WEB_JACKHOWITZER";
+        public const string JacksonBbj = "WEB_JACKSONBBJ";
+        public const string JennRatt73 = "WEB_JENNRATT73";
+        public const string JillsTheNewBlack = "WEB_JILLSTHENEWBLACK";
+        public const string JillVonCrastenburg = "WEB_JILLVONCRASTENBURG";
+        public const string JockCranley = "WEB_JOCKCRANLEY";
+        public const string JoshBernsteinRealtor = "WEB_JOSHBERNSTEINREALTOR";
+        public const string JunkEnergyDrink = "WEB_JUNKENERGYDRINK";
+        public const string JusticeForLeonora = "WEB_JUSTICEFORLEONORA";
+        public const string KanKanJill = "WEB_KANKANJILL";
+        public const string KerryMcIntosh = "WEB_KERRYMCINTOSH";
+        public const string KevmeisterYo = "WEB_KEVMEISTER_YO";
+        public const string KevTrimbalt22 = "WEB_KEVTRIMBALT22";
+        public const string KungFuRainbow = "WEB_KUNGFURAINBOW";
+        public const string Lazlow = "WEB_LAZLOW";
+        public const string LoggerLight = "WEB_LOGGERLIGHT";
+        public const string Lombank = "WEB_LOMBANK";
+        public const string LonnieFig3 = "WEB_LONNIE_FIG3";
+        public const string LosSantosPoliceDept = "WEB_LOSSANTOSPOLICEDEPT";
+        public const string LouisaXox91 = "WEB_LOUISAXOX91";
+        public const string LsMorticianPete = "WEB_LSMORTICIANPETE";
+        public const string LsPapaCarlos = "WEB_LSPAPACARLOS";
+        public const string MackinIt2009 = "WEB_MACKINIT2009";
+        public const string Magenta = "WEB_MAGENTA";
+        public const string MandyBrocoli = "WEB_MANDYBROCOLI";
+        public const string ManoloDeOro2 = "WEB_MANOLODEORO2";
+        public const string McClip = "WEB_MCCLIP";
+        public const string MeTv = "WEB_METV";
+        public const string MisfireGames = "WEB_MISFIREGAMES";
+        public const string MitchDexter = "WEB_MITCHDEXTER";
+        public const string MorganChester = "WEB_MORGANCHESTER";
+        public const string Mouskatear = "WEB_MOUSKATEAR";
+        public const string NationalOfficeOfSecurityEnforcement = "WEB_NATIONALOFFICEOFSECURITYENFORCEMENT"; // 32+ chars: does not fit the contact icon field
+        public const string NobblyHead = "WEB_NOBBLY_HEAD";
+        public const string PamelaDrake = "WEB_PAMELADRAKE";
+        public const string PatoGrande26 = "WEB_PATO_GRANDE26";
+        public const string PfisterDesign = "WEB_PFISTERDESIGN";
+        public const string PillPharm = "WEB_PILLPHARM";
+        public const string PorcupinePete = "WEB_PORCUPINEPETE";
+        public const string PoundersFootball = "WEB_POUNDERSFOOTBALL";
+        public const string PowCleanse = "WEB_POWCLEANSE";
+        public const string PremiumDeluxeMotorsport = "WEB_PREMIUMDELUXEMOTORSPORT";
+        public const string Prop116 = "WEB_PROP116";
+        public const string RailroadPete47 = "WEB_RAILROAD_PETE47";
+        public const string RecycleHugo17 = "WEB_RECYCLEHUGO17";
+        public const string RedwoodCigarettes = "WEB_REDWOODCIGARETTES";
+        public const string RepublicanSpaceRangers = "WEB_REPUBLICANSPACERANGERS";
+        public const string Right4Eva = "WEB_RIGHT4EVA";
+        public const string RockfordCaptain67 = "WEB_ROCKFORD_CAPTAIN67";
+        public const string RockfordPrivateTennis = "WEB_ROCKFORD_PRIVATETENNIS";
+        public const string RustyBrownsDonuts = "WEB_RUSTYBROWNSDONUTS";
+        public const string SandySureSteve = "WEB_SANDYSURESTEVE";
+        public const string SebastianDixFashion = "WEB_SEBASTIANDIXFASHION";
+        public const string SeriousCougarShow = "WEB_SERIOUSCOUGARSHOW";
+        public const string SextonDaniels = "WEB_SEXTONDANIELS";
+        public const string SexxiSandraRugGirl = "WEB_SEXXISANDRA_RUGGIRL";
+        public const string SillyJilly28 = "WEB_SILLYJILLY28";
+        public const string SixFigureTemps = "WEB_SIXFIGURETEMPS";
+        public const string SorryCommodeBand = "WEB_SORRYCOMMODEBAND";
+        public const string Sprunk = "WEB_SPRUNK";
+        public const string StabFino = "WEB_STABFINO";
+        public const string SueMurry = "WEB_SUEMURRY";
+        public const string SwallowClothing = "WEB_SWALLOWCLOTHING";
+        public const string SwingersBaseball = "WEB_SWINGERSBASEBALL";
+        public const string TacoBrendan = "WEB_TACOBRENDAN";
+        public const string TheCraze = "WEB_THECRAZE";
+        public const string ThomasStightYeah = "WEB_THOMASSTIGHT_YEAH";
+        public const string TitoTittyFan = "WEB_TITOTITTYFAN";
+        public const string ToeShoes = "WEB_TOESHOES";
+        public const string TonyMcTony = "WEB_TONYMCTONY";
+        public const string TummyTodd92 = "WEB_TUMMYTODD_92";
+        public const string UsaFrankieG = "WEB_USAFRANKIEG";
+        public const string VinewoodLionel67 = "WEB_VINEWOODLIONEL67";
+        public const string WhizWireless = "WEB_WHIZWIRELESS";
+        public const string YourDeadFamily = "WEB_YOURDEADFAMILY";
+        public const string YourNewBabysName = "WEB_YOURNEWBABYSNAME";
+        public const string YungMarlon = "WEB_YUNGMARLON";
     }
 
     public static class MessageSender
@@ -517,5 +859,182 @@ namespace iFruitJailbreak
         public const int OffRoadEvents = 63; 
         public const int DockTease64 = 64; 
         public const int BrotherAdrian = 65; 
+    }
+
+    /// <summary>
+    /// The icons the phone's own Scaleform movie can draw, by id.
+    ///
+    /// Unlike a contact picture - which is a streamed texture dictionary
+    /// named by a string - an app icon is a frame number inside
+    /// cellphone_ifruit.gfx. These are every id the movie knows (its
+    /// IconLabels class, ids 1-62); anything else draws a blank tile.
+    ///
+    /// They are used for the home-screen icon of an app registered with
+    /// <see cref="appHome"/>, and for the per-row icon of a menu built with
+    /// <see cref="PhoneMenu"/>. The names are the movie's own.
+    /// </summary>
+    public static class PhoneIcon
+    {
+        public const int Camera = 1;
+        public const int TextMessage = 2;
+        public const int Calendar = 3;
+        public const int Email = 4;
+        public const int Call = 5;
+        public const int EyeFind = 6;
+        public const int Map = 7;
+        public const int Apps = 8;
+        public const int Media = 9;
+        public const int Attachment = 10;
+        public const int NewContact = 11;
+        public const int SideTasks = 12;
+        public const int Bawsaq = 13;
+        public const int Multiplayer = 14;
+        public const int Music = 15;
+        public const int Gps = 16;
+        public const int Spare = 17;
+        public const int Ringtone = 18;
+        public const int TextTone = 19;
+        public const int VibrateOn = 20;
+        public const int VibrateOff = 21;
+        public const int Volume = 22;
+        public const int Settings1 = 23;
+        public const int Settings2 = 24;
+        public const int Profile = 25;
+        public const int SleepMode = 26;
+        public const int MissedCall = 27;
+        public const int UnreadEmail = 28;
+        public const int ReadEmail = 29;
+        public const int ReplyEmail = 30;
+        public const int ReplayMission = 31;
+        public const int ShitSkip = 32;
+        public const int UnreadSms = 33;
+        public const int ReadSms = 34;
+        public const int PlayerList = 35;
+        public const int CopBackup = 36;
+        public const int GangTaxi = 37;
+        public const int RepeatPlay = 38;
+        public const int Checklist = 39;
+        public const int Sniper = 40;
+        public const int ZitIt = 41;
+        public const int Trackify = 42;
+        public const int Save = 43;
+        public const int AddTag = 44;
+        public const int RemoveTag = 45;
+        public const int Location = 46;
+        public const int Party = 47;
+        public const int Ticked = 48;
+        public const int Broadcast = 49;
+        public const int Gamepad = 50;
+        public const int Silent = 51;
+        public const int InvitesPending = 52;
+        public const int OnCall = 53;
+        public const int Lock = 54;
+        public const int PushToTalk = 55;
+        public const int Bennys = 56;
+        public const int Gang = 57;
+        public const int Tracker = 58;
+        public const int SightSeer = 59;
+        public const int Beacon = 60;
+        public const int Vinewood = 61;
+        public const int Darnell = 62;
+
+        /// <summary>Whether the phone movie has an icon with this id.</summary>
+        public static bool IsValid(int icon)
+        {
+            return icon >= Camera && icon <= Darnell;
+        }
+
+        // The ids above name entries in the movie's IconLabels table, which
+        // maps a number to a FRAME LABEL. Two different sprites then look that
+        // label up: list rows use "icon", the home screen uses
+        // "home_menu_icon" - and they do not carry the same frames. A label
+        // the home-screen sprite has no frame for leaves gotoAndStop with
+        // nowhere to go, so the tile keeps whatever frame it was already
+        // showing: blank if the tile is fresh, or the previous app's artwork
+        // if that tile has been used this session. (That is the blank tile and
+        // the duplicated camera icon, not two separate faults.)
+        //
+        // There is no way to ask the movie what it has, so this is the set the
+        // GAME itself puts on the home screen, taken from every func_42/func_31
+        // registration in cellphone_flashhand and cellphone_controller - two
+        // different builds that agree exactly. An icon outside it may still be
+        // perfectly valid in a menu row; it just cannot be a home-screen tile.
+        private static readonly int[] HomeScreenIcons =
+        {
+            Camera,        // 1
+            TextMessage,   // 2
+            Email,         // 4
+            Call,          // 5
+            EyeFind,       // 6
+            SideTasks,     // 12
+            Multiplayer,   // 14
+            Spare,         // 17
+            Settings2,     // 24
+            MissedCall,    // 27
+            Checklist,     // 39
+            Sniper,        // 40
+            Trackify,      // 42
+            Save,          // 43
+            Lock,          // 54
+            Gang,          // 57
+            Tracker,       // 58
+            SightSeer,     // 59
+            Darnell,       // 62
+        };
+
+        /// <summary>
+        /// Whether an icon actually has artwork on the home screen. Only these
+        /// ids can be a home-screen tile - the rest exist for list rows, where
+        /// a different sprite draws them. <see cref="IsValid"/> is the wider
+        /// test and says only that the id names something in the movie's icon
+        /// table at all.
+        /// </summary>
+        public static bool IsValidForHomeScreen(int icon)
+        {
+            return Array.IndexOf(HomeScreenIcons, icon) >= 0;
+        }
+
+        /// <summary>
+        /// The icons that can be used for a home-screen app, in id order.
+        /// </summary>
+        public static int[] HomeScreenIconList()
+        {
+            return (int[])HomeScreenIcons.Clone();
+        }
+    }
+
+    /// <summary>
+    /// The labels the phone can put on its three soft keys, by id. The movie
+    /// picks the artwork by number (its SoftKeyLabels class), so only these
+    /// exist. Used with <see cref="PhoneMenu.SetSoftKey"/>.
+    /// </summary>
+    public static class SoftKey
+    {
+        public const int Blank = 1;
+        public const int Select = 2;
+        public const int Pages = 3;
+        public const int Back = 4;
+        public const int Call = 5;
+        public const int HangUp = 6;
+        public const int HangUpHuman = 7;
+        public const int HidePhone = 8;
+        public const int Keypad = 9;
+        public const int Open = 10;
+        public const int Reply = 11;
+        public const int Delete = 12;
+        public const int Yes = 13;
+        public const int No = 14;
+        public const int Sort = 15;
+        public const int Website = 16;
+        public const int Police = 17;
+        public const int Ambulance = 18;
+        public const int Fire = 19;
+        public const int Pages2 = 20;
+
+        /// <summary>Whether the phone movie has a label with this id.</summary>
+        public static bool IsValid(int label)
+        {
+            return label >= Blank && label <= Pages2;
+        }
     }
 }

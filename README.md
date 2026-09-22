@@ -21,6 +21,13 @@ For messages the result is indistinguishable from something the game sent:
 
 For contacts the library goes a step further: because the phonebook, the *DIALING…* screen and the call screen are all drawn by the native scripts from character-sheet fields that are resolved as GXT text labels, arbitrary custom text cannot be shown through those fields alone. iFruit Jailbreak therefore repaints the relevant Scaleform rows itself so a contact can carry a **fully custom name and icon**, and it hijacks the phone's call state machine so calling the contact behaves like a real in-game call.
 
+The same two moves — write the game's own data structures, then repaint the
+Scaleform — are what let the library add **whole applications** to the phone's
+home screen. An app in GTA V is a table row whose launch contract is the name of
+a game script, which a C# mod can never satisfy, so iFruit Jailbreak registers
+the row for real and intercepts the press instead, drawing its own screen with
+the phone's own movie.
+
 ## Features
 
 **Messaging**
@@ -34,7 +41,8 @@ For contacts the library goes a step further: because the phonebook, the *DIALIN
 **Contacts**
 
 - Add phonebook contacts with a custom name (any length on screen) and a custom icon
-- Choose an icon from ~230 built-in character textures via `appContacts.ContactIcon`
+- Choose an icon from ~260 always-loaded character textures via `ContactIcon.*`
+- Or use ~270 extra pictures from `DialogueIcon.*` (mission dialogue speakers), `HeistCrewIcon.*` (heist crew) and `WebIcon.*` (website/Bleeter profiles) — these are not resident in memory, so the library streams them in automatically (`REQUEST_STREAMED_TEXTURE_DICT`) and releases them when the contact/number is removed
 - Control alphabetical placement with a sort key
 - Detect when the player calls a custom contact, keep the call "connected", and end it from script
 - Remove contacts by slot ID
@@ -46,6 +54,20 @@ For contacts the library goes a step further: because the phonebook, the *DIALIN
 - Custom name and icon on the *DIALING…* and call screens, like a contact
 - Detect when the player dials a number, keep the call "connected", and end it from script
 - No slot is consumed — numbers cost nothing from the contact pool
+
+**Phone apps** *(new)*
+
+- Put your own app icon on the phone's home screen, with a name and any of the 62 built-in icons
+- Two modes: a bare icon that just reports the press, or a real app that opens a screen of its own
+- The app screen is a scrolling list drawn with the phone's own Scaleform - rows with icons, a header and soft keys - and the framework handles navigation and Back
+- Hide, move, rename or re-icon any app, including the game's own
+
+**Incoming calls** *(new)*
+
+- Make the phone ring for the player, from a registered caller or any custom contact
+- The game's own INCOMING CALL screen, with working **Answer** / **Decline** soft keys
+- Callers can stay out of the phonebook entirely, so a number never seen before can call
+- Detect answer, decline and missed calls from script, and hang up on your own schedule
 
 ## Requirements
 
@@ -110,9 +132,20 @@ int slot = appContacts.AddContact("Custom Contact", ContactIcon.SocialClub);
 // Phone number: digits the player can dial on the keypad + display name + icon.
 // Returns an id used to query the call state.
 int numberId = appDialer.RegisterNumber("310-2244", "Custom Contact", ContactIcon.SocialClub);
+
+// Incoming call: register a caller (kept out of the phonebook), then ring the
+// player whenever you like.
+int caller = appIncomingCall.RegisterCaller("Unknown", ContactIcon.Default);
+appIncomingCall.StartCall(caller);
+
+// Phone app: an icon on the home screen that opens a screen of your own.
+PhoneApp app = appHome.RegisterApp("Maze Bank", PhoneIcon.Save);
+app.Menu.AddItem("Balance: $1,250,000", PhoneIcon.Bawsaq);
+app.Menu.AddItem("Withdraw $10,000", PhoneIcon.Attachment);
 ```
 
-Contacts and phone numbers require a per-frame `Update()` call — see the sections below.
+Contacts, phone numbers, incoming calls and phone apps each require a per-frame
+`Update()` call — see the sections below.
 
 See [WIKI](https://github.com/sruckstar/iFruitJailbreak/wiki) for the full API reference.
 
@@ -122,9 +155,14 @@ See [WIKI](https://github.com/sruckstar/iFruitJailbreak/wiki) for the full API r
 iFruit Jailbreak/
 ├── appContacts.cs          Contact injection, call hijack and Scaleform repaint
 ├── appDialer.cs            Keypad-dialed phone numbers and their call hijack
+├── appHome.cs              Phone applications: home-screen rows and press interception
+├── appIncomingCall.cs      Incoming calls: ring the phone and drive answer/decline
 ├── appMail.cs              Email injection API and feed rendering
 ├── appTextMessage.cs       Core SMS injection engine
-├── Collections.cs          ContactIcon / MessageSender / MailSender constants
+├── Collections.cs          ContactIcon / DialogueIcon / HeistCrewIcon / WebIcon / MessageSender /
+│                        MailSender / PhoneIcon / SoftKey constants
+├── IconTextures.cs         Streams in non-resident icon texture dictionaries (DIA_/HC_N_/WEB_)
+├── PhoneMenu.cs            The app screen: a scrolling list drawn on the phone's Scaleform
 ├── GlobalsDatabase.cs      Edition + version detection, ifruit_globals download and cache
 ├── GtaMemory.cs            All global variable indices, resolved from the database
 └── GxtInject.cs            GXT label rewriting (long-message path)
@@ -132,6 +170,7 @@ iFruit Jailbreak/
 ifruit_globals.ini          Global index database - GTA V Legacy
 ifruit_globals_enhanced.ini Global index database - GTA V Enhanced
 Example.cs                  Usage examples
+ExampleApps.cs              Usage examples for phone apps (both variants)
 DialerProbe.cs              Standalone read-only diagnostic for the dialed-number
                             globals (Legacy 1.73 / b3889 indices, hard-coded)
 ```
@@ -209,7 +248,8 @@ public class Example : Script
 | `void EndCall()` | Ends the active hijacked call and returns the phone to the home screen. |
 | `void SweepStalePoolSlots()` | Clears leftover data and orphaned iFruit slots from the pool. Never touches game or live custom contacts. Safe to call before adding contacts. |
 | `void RepaintContactList()` | Forces an immediate phonebook repaint. Rarely needed — `Update()` does this automatically. |
-| `ContactIcon.*` | ~230 built-in character texture constants (e.g. `Michael`, `Lester`, `SocialClub`, `Default`). |
+| `ContactIcon.*` | ~260 always-loaded character texture constants (e.g. `Michael`, `Lester`, `SocialClub`, `Default`). |
+| `DialogueIcon.*` / `HeistCrewIcon.*` / `WebIcon.*` | ~270 extra picture constants (mission dialogue speakers, heist crew, website/Bleeter profiles). These texture dictionaries are not resident: `AddContact`/`RegisterNumber` stream them in automatically and release them on `RemoveContact`/`UnregisterNumber`. |
 | `int DialingTimeMs` | How long the *DIALING…* screen rings before connecting (default `4000`). |
 | `int DefaultSortKey` | Sort key used when `AddContact` is called with `sortKey = -1` (default `4900`). |
 
@@ -300,6 +340,254 @@ each needs its own `Update()` call if you use both.
 > version. Every section in both databases currently carries `DialedNumberArray`,
 > so this only happens on a version added later whose section omits the key —
 > wrap the call in a `try`/`catch` if your script must keep working there.
+
+## Incoming calls
+
+The other two modules are *reactive*: the player dials, and the mod takes over
+the call the game was about to place. An incoming call has no player action to
+react to, so `appIncomingCall` drives the phone itself — it raises the game's
+own "a call is coming in" flag and hands the game a caller to draw, which gets
+the stock INCOMING CALL screen and its **Answer** / **Decline** soft keys for
+free. See [How it works](#incoming-calls-1).
+
+A caller is a character-sheet slot. Either register one with `RegisterCaller`
+— which takes a slot but leaves it **unlisted**, so the caller can ring without
+ever appearing in the phonebook — or pass a slot straight from
+`appContacts.AddContact` to have an existing custom contact call the player.
+
+### Usage
+
+```csharp
+using GTA;
+using iFruitJailbreak;
+
+public class IncomingCallExample : Script
+{
+    private int _caller = -1;
+    private int _hangUpTime = 0;
+
+    public IncomingCallExample()
+    {
+        // Not in the phonebook - it only ever shows up on the call screen.
+        _caller = appIncomingCall.RegisterCaller("Unknown", ContactIcon.Default);
+
+        Tick += OnTick;
+        KeyDown += OnKeyDown;
+    }
+
+    private void OnKeyDown(object sender, System.Windows.Forms.KeyEventArgs e)
+    {
+        // Ring the player. Returns false if a call is already up or the
+        // player cannot take one right now.
+        if (e.KeyCode == System.Windows.Forms.Keys.F9)
+            appIncomingCall.StartCall(_caller);
+    }
+
+    private void OnTick(object sender, System.EventArgs e)
+    {
+        // Required every frame: runs the incoming-call state machine.
+        appIncomingCall.Update();
+
+        if (appIncomingCall.JustAnswered(_caller))
+        {
+            _hangUpTime = Game.GameTime + 8000;
+            GTA.UI.Screen.ShowSubtitle("Unknown: we need to talk.");
+        }
+
+        if (appIncomingCall.JustDeclined(_caller))
+            GTA.UI.Screen.ShowSubtitle("You declined the call.");
+
+        if (appIncomingCall.JustMissed(_caller))
+            GTA.UI.Screen.ShowSubtitle("Missed call from Unknown.");
+
+        // On the call - end it on our schedule.
+        if (appIncomingCall.IsInCall(_caller) && Game.GameTime > _hangUpTime)
+            appIncomingCall.EndCall();
+    }
+}
+```
+
+> Ring only when the player can actually take the call. `StartCall` already
+> refuses while another call is up (the mod's or the game's), during a cutscene
+> and when the player is dead, returning `false` rather than fighting the game
+> for the phone. If losing the call is not acceptable, test `CanStartCall()`
+> first and retry on a later frame.
+
+Each module keeps its own state and needs its own `Update()` call. A caller
+registered here occupies a contact slot, so it counts against the same pool
+described under [Contact Slot Limits](#contact-slot-limits).
+
+### API
+
+| Member | Description |
+|---|---|
+| `int RegisterCaller(string displayName, string icon = ContactIcon.Default)` | Takes a contact slot for a caller and leaves it unlisted, so it never shows in the phonebook. Returns the slot, which identifies the caller everywhere else here. Throws `ArgumentException` if `displayName` is empty or `icon` is too long; throws `InvalidOperationException` if the contact pool is full. |
+| `void RemoveCaller(int slot)` | Releases a caller from `RegisterCaller` and frees its slot, hanging up first if it is on the call. A slot that came from `AddContact` is left alone — remove that with `appContacts.RemoveContact`. |
+| `bool StartCall(int slot)` | Makes the phone ring for `slot` — a caller from `RegisterCaller` or a contact from `appContacts.AddContact`. Returns `false` when the call cannot start: a call is already up, the player cannot take one, or the slot is unknown. |
+| `bool CanStartCall()` | Whether `StartCall` would be able to ring right now. |
+| `void Update()` | **Call every frame.** Runs the incoming-call state machine. |
+| `bool IsRinging(int slot)` | `true` while the phone is ringing for `slot`. |
+| `bool IsInCall(int slot)` | `true` while the answered call to `slot` is up. |
+| `bool JustAnswered(int slot)` | `true` for one frame, when the player answers. |
+| `bool JustDeclined(int slot)` | `true` for one frame, when the player declines. |
+| `bool JustMissed(int slot)` | `true` for one frame, when the call rings out unanswered. |
+| `void EndCall()` | Hangs up whatever is in progress — ringing or connected — and returns the phone to the home screen. |
+| `int RingTimeMs` | How long the phone rings before the call counts as missed (default `15000`). |
+| `bool MissedCallTimeout` | Whether an unanswered call hangs up on its own after `RingTimeMs` (default `true`). Set `false` to ring until answered, declined or ended from script. |
+
+---
+
+---
+
+## Phone apps
+
+The other modules add data to apps the game already has. `appHome` adds the app
+itself: an icon on the phone's home screen, with a name, that belongs to your
+mod.
+
+An app in GTA V is a row in a global table — a name, a screen position, an icon
+and **the name of the game script to launch**. That last field is the entire
+launch contract: the phone does `REQUEST_SCRIPT` and `START_NEW_SCRIPT` on it,
+so a C# script can never *be* an app the way `appTextMessage` is. `appHome`
+registers the row for real (the icon and its name are genuine) and then takes
+the screen over the moment the icon is pressed, before the game gets anywhere.
+See [How it works](#phone-apps-1).
+
+Two ways to use it, for the two things a mod usually wants:
+
+**1. Just an icon.** `RegisterIcon` gives you a home-screen icon and a name, and
+tells you when it was pressed. Nothing is drawn on the phone and the phone
+closes itself, so your mod is free to do whatever it likes — start a mission,
+open its own NativeUI menu, toggle a setting.
+
+**2. A real app.** `RegisterApp` also hands back a `PhoneMenu`: a scrolling list
+of rows, each with an icon and a line of text, drawn with the phone's own
+Scaleform movie, with a header and soft keys. The framework paints it, moves the
+highlight, handles **Back**, and reports which row the player picked.
+
+### Usage
+
+```csharp
+using GTA;
+using iFruitJailbreak;
+
+public class PhoneAppExample : Script
+{
+    private PhoneApp _panic;   // variant 1: icon only
+    private PhoneApp _bank;    // variant 2: a real app
+
+    public PhoneAppExample()
+    {
+        Tick += OnTick;
+
+        // Never leave a row or a rewritten label behind on unload.
+        Aborted += (s, e) => appHome.Shutdown();
+    }
+
+    private void OnTick(object sender, System.EventArgs e)
+    {
+        if (_panic == null && appHome.Supported)
+        {
+            _panic = appHome.RegisterIcon("Panic", PhoneIcon.Sniper);
+
+            _bank = appHome.RegisterApp("Maze Bank", PhoneIcon.Save);
+            _bank.Menu.AddItem("Balance: $1,250,000", PhoneIcon.Bawsaq);
+            _bank.Menu.AddItem("Withdraw $10,000",    PhoneIcon.Attachment);
+            _bank.Menu.AddItem("Find a branch",       PhoneIcon.Location);
+        }
+
+        // Required every frame: watches for the press and draws the screen.
+        appHome.Update();
+
+        // Variant 1: the press is the whole API.
+        if (_panic != null && _panic.JustOpened())
+            GTA.UI.Screen.ShowSubtitle("~r~Panic button pressed!");
+
+        // Variant 2: answer the selection; the framework did the rest.
+        if (_bank != null && _bank.Menu.JustSelected(out int row))
+        {
+            switch (row)
+            {
+                case 0: GTA.UI.Screen.ShowSubtitle("Balance: ~g~$1,250,000"); break;
+                case 1: Game.Player.Money += 10000; break;
+                case 2: _bank.RequestClose(); break;   // close it ourselves
+            }
+        }
+    }
+}
+```
+
+> Check `appHome.Supported` before registering. The app-table indices are
+> optional in the version database, so on a game version whose section omits
+> them every call here is a no-op instead of a write into the wrong memory —
+> see [Version support](#version-support-automatic). They are currently filled
+> for **GTA V Legacy 1.73** only.
+
+Like the other modules, this one keeps its own state and needs its own
+`Update()` call. Up to **six** apps can be registered at once (six free table
+rows), and nine icons fit on a home-screen page.
+
+### API
+
+#### `appHome`
+
+| Member | Description |
+|---|---|
+| `bool Supported` | Whether the running game version has the app-table indices. Everything here is a no-op when it is `false`. |
+| `PhoneApp RegisterIcon(string name, int icon, int position = -1, int page = 1)` | Adds an icon that does nothing on its own — watch `PhoneApp.JustOpened()`. `icon` must be one of `PhoneIcon.HomeScreenIconList()` — the home-screen tile has artwork only for the icons the game itself uses there, and any other id draws a blank or stale tile; `position` is a home-screen cell 0-8, or -1 for the first free one. Returns `null` when the version is unsupported or no row/cell is free. Throws `ArgumentException` on an empty name, `ArgumentOutOfRangeException` on a bad icon, position or page. |
+| `PhoneApp RegisterApp(string name, int icon, int position = -1, int page = 1)` | The same, but the returned app carries a `Menu` to fill with rows. |
+| `void Remove(PhoneApp app)` | Takes the icon off the home screen and gives its row and text label back, closing its screen first. |
+| `void Update()` | **Call every frame.** Watches for the press, draws the open app's screen and reads its input. |
+| `void Shutdown()` | Gives every row and borrowed label back. Call it from `Aborted` so a reloaded script leaves no dead icon behind. |
+| `PhoneApp OpenApp` | The app whose screen is up right now, or `null`. |
+
+#### `PhoneApp`
+
+| Member | Description |
+|---|---|
+| `bool JustOpened()` | `true` for one frame, when the player pressed this app's icon. Clears itself. |
+| `PhoneMenu Menu` | The app's screen, or `null` for one registered with `RegisterIcon`. |
+| `bool IsOpen` | `true` while this app owns the phone screen. |
+| `void RequestClose()` | Hands the screen back to the phone on the next `Update()`. |
+| `bool KeepPhoneOpen` | For an icon-only app: set it `true` in the frame the press is handled to keep the phone up instead of closing it. Ignored when there is a menu. |
+| `bool Rename(string name)` | Renames the app, and its menu header. The name is pushed to the phone as literal text, so it is not limited by the borrowed label's length. Returns `false` only on an empty name. |
+| `void MoveTo(int position, int page = 0)` | Moves the icon to another cell, and page when given. |
+| `void SetIcon(int icon)` | Changes the home-screen icon. |
+| `void SetVisible(bool visible)` | Hides or shows the icon without giving the row up. |
+| `int Slot`, `int Icon`, `int Position`, `int Page` | What the app was registered with. |
+
+#### `PhoneMenu`
+
+| Member | Description |
+|---|---|
+| `PhoneMenuItem AddItem(string text, int icon = 0)` | Appends a row and returns it. `icon` is a `PhoneIcon.*` id, or 0 for a row with no icon. |
+| `void RemoveItem(PhoneMenuItem item)` / `void Clear()` | Removes one row / all of them. |
+| `bool JustSelected()` / `bool JustSelected(out int index)` | `true` for one frame, when the player picks a row. Clears itself. |
+| `bool JustBackedOut()` | `true` for one frame, when the player presses **Back**. |
+| `bool CloseOnBack` | Whether **Back** closes the app (default `true`). Set `false` to handle it yourself — for a menu with sub-screens. |
+| `int SelectedIndex` / `PhoneMenuItem SelectedItem` | The highlighted row. Settable. |
+| `string Header` | The title across the top. Defaults to the app's name. |
+| `void SetSoftKey(int button, int label)` | Sets one of the three soft keys: `button` 1 = left, 2 = middle, 3 = right; `label` is a `SoftKey.*` id. |
+| `void Refresh()` | Repaints on the next frame. Needed after changing a row's `Text` or `Icon` in place — adding and removing rows already does it. |
+| `IReadOnlyList<PhoneMenuItem> Items` | The rows, in draw order. |
+
+#### `PhoneMenuItem`
+
+| Member | Description |
+|---|---|
+| `string Text` | The row's text. |
+| `int Icon` | A `PhoneIcon.*` id, or 0 for none. |
+| `string Name` | The app's name, as shown above the highlighted icon. |
+| `bool Enabled` | Whether the row can be picked (default `true`). A disabled row is still drawn and scrolled past. |
+| `object Tag` | Anything you want to keep with the row. |
+
+#### `PhoneIcon` / `SoftKey`
+
+`PhoneIcon` holds all 62 icons the phone's Scaleform movie can draw, by name —
+`Camera`, `TextMessage`, `Email`, `Call`, `Bawsaq`, `Checklist`, `Trackify`,
+`Location`, `Bennys`, `Vinewood` and so on. `SoftKey` holds the 20 soft-key
+labels: `Select`, `Back`, `Call`, `HangUp`, `Open`, `Reply`, `Delete`, `Yes`,
+`No`, `Sort`, `Website` and the rest. Both have an `IsValid(int)`.
 
 ---
 
@@ -393,6 +681,160 @@ database. It is the one optional key: a section that omits it simply disables
 `appDialer` on that version while contacts, SMS and email keep working. On
 every Legacy build from 1.50 to 1.73 it sits exactly **87** above
 `LastTxtMsgSenderGlobal`, which is a handy cross-check when adding a version.
+
+### Incoming calls
+
+Contacts and keypad numbers are hijacks of a call the player starts. An
+incoming call has nothing to hijack, so it has to be started — and the game
+turns out to keep a single flag for exactly that. The phone-state global lives
+one slot *above* `PhoneOwnerIndex` because both are fields of the same script
+struct; the word one slot *below* it is that struct's base, and it doubles as
+the "a call is coming in" flag. Both `cellphone_controller` and `appcontacts`
+branch on it in phone state 9:
+
+```c
+// cellphone_controller.c / appcontacts.c, state 9 (in call)
+if (Global_21648 == 1)   // incoming
+{
+    // INCOMING CALL screen: layout 2, status CELL_217
+    ...
+    if (Global_21637)
+    {
+        func_170(Global_21630, "SET_SOFT_KEYS", 2f, 1f, 5f, ..., "CELL_203", ...);  // ANSWER
+        func_170(Global_21630, "SET_SOFT_KEYS", 3f, 1f, 6f, ..., "CELL_204", ...);  // DECLINE
+    }
+}
+else if (Global_23023 == 4 || Global_23023 == 3)
+{
+    // outgoing: layout 3, status CELL_211 (DIALING) / CELL_219 (connected)
+}
+```
+
+The useful detail is that **no script in the game ever writes `1` into it** —
+every write found in the decompiled scripts sets it back to `0`. Only the
+engine raises it, when a native starts a call. So writing it directly is what
+makes the phone ring for a caller the game knows nothing about, and because
+both consumers only ever compare it against `1` it is a plain flag, not an
+index — no database key is needed for it.
+
+`StartCall` therefore does three writes: the callee slot into
+`ContactInvolvedInCall`, `1` into the incoming-call flag, and phone state `9`.
+From there the game draws its own INCOMING CALL screen and soft keys, and the
+mod only repaints the caller's name and picture through the same literal-string
+Scaleform path the contacts code uses — which is what allows a custom name
+longer than the 15-character label field, exactly as for contacts.
+
+Answering is the same flag in reverse: clearing it flips the game's screen from
+INCOMING CALL to a connected call, soft keys included, without touching the
+phone state. Declining, missing and `EndCall` all clear the flag *before*
+dropping the phone state, because a stale `1` left behind would make the next
+call the player places draw as an incoming one.
+
+The **Answer** and **Decline** soft keys are the phone's own select and cancel
+controls, so the mod reads those inputs rather than the Scaleform. It checks
+the disabled variants too, since the phone disables the frontend controls it
+draws over while a call screen is up.
+
+A caller has to be a character-sheet slot, because that is what
+`ContactInvolvedInCall` names and what the game reads the fallback name and
+picture from. `RegisterCaller` therefore takes a slot the way `AddContact`
+does, but writes the phonebook-presence field as **unlisted** — giving a
+caller that has a name and a picture on the call screen yet never appears in
+the contact list.
+
+### Phone apps
+
+The icons on the phone's home screen are rows in one global table, stride 15,
+35 rows. `cellphone_controller`'s registration function spells the whole layout
+out:
+
+```c
+// cellphone_controller.c, func_32
+void func_32(int app, char* nameGxt, int position, char* scriptName,
+             int icon, int page, int f12, int f13, int f14)
+{
+    StringCopy(&(Global_9509[app /*15*/]), nameGxt, 16);        // f_0..f_3: GXT KEY
+    Global_9509[app /*15*/].f_4  = position;                    // 0..8, -99 = hidden
+    StringCopy(&(Global_9509[app /*15*/].f_5), scriptName, 16); // f_5..f_8
+    Global_9509[app /*15*/].f_9  = GET_HASH_KEY(scriptName);
+    Global_9509[app /*15*/].f_10 = icon;
+    Global_9509[app /*15*/].f_11 = page;                        // 1 or 2
+    ...
+}
+```
+
+The row index is a stable app id, not a screen position (Contacts = 0,
+Messages = 1, Camera = 3, Trackify = 17), and rows **6, 8, 12, 18, 19 and 22**
+are written by no script in any decompile checked — which is where a mod's app
+goes. Registration is not per-frame either: the table is rewritten only when the
+controller starts and when an app is opened programmatically, so a row written
+here survives the player going into an app and back.
+
+**The one hard constraint is `f_5`.** Launching an app is literally
+`REQUEST_SCRIPT` + `START_NEW_SCRIPT` on that string, so an app can only ever be
+a real `.ysc` in `script.rpf`. Name a C# script there and the phone waits
+forever on a blank loading screen. `appHome` is therefore reactive, like the
+contacts and keypad modules: the row is registered for real, `f_5` names a
+script that deliberately does not exist, and the press is intercepted.
+
+Catching the press is exact, because the game hands the answer over. The icon
+handler lives in `cellphone_flashhand`, not the controller — the controller
+writes the position→app map but never reads it back:
+
+```c
+// cellphone_flashhand.c, func_51 - condensed
+iLocal_70    = GET_SCALEFORM_MOVIE_METHOD_RETURN_VALUE_INT(iLocal_71); // highlight
+Global_21613 = Global_10011[iLocal_70];   // position -> app index
+...
+Global_21610.f_1 = 7;                     // phone state: "in an app"
+REQUEST_SCRIPT(&(Global_9470[Global_21613 /*15*/].f_5));
+SET_BIT(&Global_9463, 23);                // "an app script is loading"
+```
+
+`Global_21613` is a field of the same struct as the phone state, three words
+above `PhoneOwnerIndex` on every build checked — the same kind of derived index
+as the incoming-call flag one word below it, so it needs no database key.
+Reading it is how `appHome` knows *which* icon was pressed even with several
+mod icons on screen, without asking the movie for the selection itself.
+
+Bit 23 is the catch. It is cleared only once `HAS_SCRIPT_LOADED` comes back
+true, and the script named in a mod's row never loads — so it would stay up
+forever, and it gates both the handler that opens any other app and the branch
+that returns from one. **`appHome` clears it itself**; that is not an
+optimisation but the condition for the phone continuing to work at all. What it
+does *not* have to worry about is a timeout: the `case 7` that looks like one is
+nested inside `if (button pressed)`, and the timer difference in it is
+debouncing, the same trick `appcontacts` and `appcamera` use.
+
+Drawing is possible at all because apps have no movie of their own — they write
+into the controller's, through the shared handle in
+`PhoneScaleformHandleGlobal`. Unpacking `cellphone_ifruit.gfx` settles what can
+be drawn into it: the movie's `componentArray` maps every view number to a
+screen, and view **13** turns out to be a general-purpose list rather than
+anything settings-specific. Its class reads exactly two things per row — an icon
+number and a string — shows five rows at a time and runs its own scrollbar:
+
+```
+SET_DATA_SLOT_EMPTY(13)
+SET_DATA_SLOT(13, row, icon, <text>)   for each row
+DISPLAY_VIEW(13, highlightedRow)       the movie scrolls to keep it in view
+SET_HEADER(<title>)
+```
+
+That is the whole of `PhoneMenu`. The same file also settles the icon set: the
+movie's `IconLabels` lists ids **1 to 62** with no gaps, each with a name, which
+is what `PhoneIcon` mirrors — so no in-game brute-forcing was needed.
+
+The app's name is a GXT **key** in the table, not text, so `appHome` borrows a
+label (`CELL_220`…`CELL_225`), rewrites it with `GxtInject.Overwrite` and
+restores it on `Shutdown`. A quirk worth knowing: the home screen has no text
+field under the icons at all — `HOMEMENU` takes the name of the *highlighted*
+tile only and passes it to `SET_HEADER`, which is why exactly one app name is
+visible at a time, at the top.
+
+Up and down, select and back are read as the phone's own controls, including
+their disabled variants, for the same reason the call screens do it — the phone
+disables the frontend controls it draws over.
 
 ## SMS Slot Limits
 

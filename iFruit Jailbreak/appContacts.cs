@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using GTA;
 using GTA.Native;
@@ -72,6 +73,15 @@ namespace iFruitJailbreak
             }
 
             return slot;
+        }
+
+        // Binary compatibility: mods compiled before `listed` was added bind to
+        // this exact 4-parameter signature. No defaults here, so source calls
+        // still resolve to the overload above without ambiguity.
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static int AddContact(string customText, string iconLabel, bool allOwners, int sortKey)
+        {
+            return AddContact(customText, iconLabel, allOwners, sortKey, true);
         }
 
         private static int FindFreeSlot()

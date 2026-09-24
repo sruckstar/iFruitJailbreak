@@ -8,3 +8,8 @@
 DialerProbe.cs
 IFRUITADDON2_COMPAT.md
 PHONE_SCRIPTS_RESEARCH.md
+/iFruitAddon2.Compat/bin
+/iFruitAddon2.Compat/obj
+/tools/*/bin
+/tools/*/obj
+/tools/*/lib

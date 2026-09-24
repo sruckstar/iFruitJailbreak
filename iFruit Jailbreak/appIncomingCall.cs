@@ -209,6 +209,8 @@ namespace iFruitJailbreak
         /// <summary><b>Call every frame.</b> Runs the incoming-call state machine.</summary>
         public static void Update()
         {
+            AddonCompatCheck.Poll();
+
             if (_phase == CallPhase.Idle)
                 return;
 

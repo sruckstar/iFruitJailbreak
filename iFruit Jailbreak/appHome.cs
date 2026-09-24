@@ -219,6 +219,8 @@ namespace iFruitJailbreak
         /// </summary>
         public static void Update()
         {
+            AddonCompatCheck.Poll();
+
             if (!Supported || _apps.Count == 0)
                 return;
 

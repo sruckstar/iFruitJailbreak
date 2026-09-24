@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    In-game test of the iFruitAddon2 compatibility layer, written like a
+    third-party mod: it references the ORIGINAL iFruitAddon2 3.1.1 (lib/, from
+    https://github.com/Bob74/iFruitAddon2/releases) and knows nothing about
+    iFruit Jailbreak. In the game it must bind to the layer instead.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>iFruitAddon2Test</AssemblyName>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="iFruitAddon2">
+      <HintPath>lib\iFruitAddon2.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="ScriptHookVDotNet3">
+      <HintPath>..\..\..\SHDN 3.6.0\ScriptHookVDotNet3.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+</Project>

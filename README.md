@@ -69,6 +69,12 @@ the phone's own movie.
 - Callers can stay out of the phonebook entirely, so a number never seen before can call
 - Detect answer, decline and missed calls from script, and hang up on your own schedule
 
+**iFruitAddon2 compatibility** *(new)*
+
+- Mods made for [iFruitAddon2](https://github.com/Bob74/iFruitAddon2) (any release, 2.0 – 3.1.1, SHVDN2 or SHVDN3) run unchanged, with no recompilation
+- Their contacts go into the game's own phone book, next to everyone else's, instead of a separate phone
+- Dial delay, busy contacts, bold names and the *Answered* event behave as before
+
 ## Requirements
 
 | Component | Version |
@@ -80,8 +86,10 @@ the phone's own movie.
 
 ## Installation
 
-1. Copy `iFruit Jailbreak.dll` to your GTA V `scripts/` folder
-2. Add `using iFruitJailbreak;` in your script file.
+**Players:** copy the `scripts` folder from the archive into your GTA V folder. If Windows asks
+whether to replace `iFruitAddon2.dll`, choose **Replace** — see [iFruitAddon2 mods](#ifruitaddon2-mods).
+
+**Mod authors:** reference `iFruit Jailbreak.dll` and add `using iFruitJailbreak;` in your script file.
 
 ## Version support (automatic)
 
@@ -173,6 +181,10 @@ Example.cs                  Usage examples
 ExampleApps.cs              Usage examples for phone apps (both variants)
 DialerProbe.cs              Standalone read-only diagnostic for the dialed-number
                             globals (Legacy 1.73 / b3889 indices, hard-coded)
+
+iFruitAddon2.Compat/        Builds iFruitAddon2.dll - the iFruitAddon2 compatibility layer
+tools/ShimContractCheck/    Checks the layer against the original iFruitAddon2 releases
+tools/pack-release.ps1      Builds and packs the release archive
 ```
 
 ---
@@ -250,6 +262,8 @@ public class Example : Script
 | `void RepaintContactList()` | Forces an immediate phonebook repaint. Rarely needed — `Update()` does this automatically. |
 | `ContactIcon.*` | ~260 always-loaded character texture constants (e.g. `Michael`, `Lester`, `SocialClub`, `Default`). |
 | `DialogueIcon.*` / `HeistCrewIcon.*` / `WebIcon.*` | ~270 extra picture constants (mission dialogue speakers, heist crew, website/Bleeter profiles). These texture dictionaries are not resident: `AddContact`/`RegisterNumber` stream them in automatically and release them on `RemoveContact`/`UnregisterNumber`. |
+| `void SetDialTimeout(int slot, int milliseconds)` | How long `slot` rings before it picks up, overriding `DialingTimeMs` for that contact alone. `0` answers at once; a negative value removes the override. |
+| `void SetBusy(int slot, bool busy)` | A busy contact rings as usual, then shows *BUSY* with the engaged tone for five seconds and hangs up. `JustConnected` never fires for it. |
 | `int DialingTimeMs` | How long the *DIALING…* screen rings before connecting (default `4000`). |
 | `int DefaultSortKey` | Sort key used when `AddContact` is called with `sortKey = -1` (default `4900`). |
 
@@ -590,6 +604,57 @@ labels: `Select`, `Back`, `Call`, `HangUp`, `Open`, `Reply`, `Delete`, `Yes`,
 `No`, `Sort`, `Website` and the rest. Both have an `IsValid(int)`.
 
 ---
+
+## iFruitAddon2 mods
+
+Many existing mods add their phone contacts through **iFruitAddon2**. iFruit Jailbreak ships a
+replacement `iFruitAddon2.dll` that such mods load instead of the original — they keep working
+without being rebuilt, and their contacts land in the real phone book next to everyone else's.
+
+### Installing
+
+The archive contains two libraries:
+
+```
+scripts/iFruit Jailbreak.dll
+scripts/iFruitAddon2.dll        <- the compatibility layer
+```
+
+The layer already carries the original's file name, so unpacking the archive **with replace**
+swaps out an installed iFruitAddon2 — nothing needs renaming or deleting. Players who have no
+iFruitAddon2 mods lose nothing by having it.
+
+If another mod's archive later puts the original `iFruitAddon2.dll` back, iFruit Jailbreak shows
+a notification with the path of that file; unpack iFruit Jailbreak again to restore the layer.
+With a mod manager (Vortex etc.), let iFruit Jailbreak win the `iFruitAddon2.dll` conflict. Keep
+only **one** `iFruitAddon2.dll` anywhere under `scripts/`: ScriptHookVDotNet searches subfolders
+too, and a second copy may be picked up instead.
+
+### What carries over
+
+| iFruitAddon2 | With iFruit Jailbreak |
+|---|---|
+| `Contacts.Add` / `Remove` / `Clear` | Contact added to / removed from the phone book (within one frame) |
+| `Name`, `Icon`, `Bold` | Name and picture in the phone book and on the call screen; bold as before |
+| `DialTimeout` | Rings that long before answering; `0` answers at once |
+| `Active = false` | Rings, then *BUSY* with the engaged tone |
+| `Answered` event | Raised when the call connects |
+| `Close()` / `Close(timer)` | Hangs up the mod's call and puts the phone away |
+| `contact.EndCall()` | Cancels a call that is still ringing |
+| `Handle`, `DisplayCallUI` | Work on the game's phone |
+| Wallpaper, soft-key icons and colours, `SetTextHeader` | Accepted and ignored — the phone keeps its look |
+| `contact.Call()` from a mod | Not supported yet (the player calls from the phone book as usual) |
+
+Contacts of a mod that stops calling `Update()` for three seconds (for example because it
+crashed) leave the phone book, and come back when it resumes. The layer logs what it does —
+which mods use it, every contact it adds or removes, and any problem — to
+`scripts/iFruitAddon2.Jailbreak.log`. If iFruit Jailbreak is missing or the game version is not
+supported, the layer switches itself off with a notification: the mods keep running, only
+without their contacts.
+
+Known limits: the contact pool is shared (see [Contact Slot Limits](#contact-slot-limits)); a
+mod built against exactly iFruitAddon2 **2.0.0** that reads `CustomiFruit.Handle` will not load,
+because that one release had it static.
 
 ## How It Works
 

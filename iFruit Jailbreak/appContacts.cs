@@ -9,7 +9,7 @@ namespace iFruitJailbreak
 {
     public static class appContacts
     {
-        private enum CallPhase { Idle, Dialing, Connected }
+        private enum CallPhase { Idle, Dialing, Connected, Busy }
 
         private class ContactInfo
         {
@@ -25,6 +25,14 @@ namespace iFruitJailbreak
         private static bool _justConnectedFlag;
         private static int _justConnectedSlot = -1;
         private static int _ringSoundId = -1;
+        private static int _busySoundId = -1;
+        private static int _busyEndsAtGameTime;
+
+        // Per-slot overrides set by SetDialTimeout / SetBusy. A slot missing
+        // from _dialTimeoutMs rings for the global DialingTimeMs.
+        private static readonly Dictionary<int, int> _dialTimeoutMs = new Dictionary<int, int>();
+        private static readonly HashSet<int> _busySlots = new HashSet<int>();
+        private const int BusyToneMs = 5000;
 
         private static int _prevPhoneState = -1;
         private static int _repaintDueAtGameTime;
@@ -120,10 +128,45 @@ namespace iFruitJailbreak
 
             ClearSlot(slot);
             _slotInfo.Remove(slot);
+            _dialTimeoutMs.Remove(slot);
+            _busySlots.Remove(slot);
             IconTextures.Release(info.IconTxd);
 
             if (_activeSlot == slot)
                 ResetCallState();
+        }
+
+        /// <summary>
+        /// How long <paramref name="slot"/> rings before it picks up (or
+        /// reports busy), overriding <see cref="DialingTimeMs"/> for that slot
+        /// alone. 0 answers at once; a negative value drops the override.
+        /// Unlike the global setting, no 500 ms floor is applied.
+        /// </summary>
+        public static void SetDialTimeout(int slot, int milliseconds)
+        {
+            if (!_slotInfo.ContainsKey(slot))
+                return;
+
+            if (milliseconds < 0)
+                _dialTimeoutMs.Remove(slot);
+            else
+                _dialTimeoutMs[slot] = milliseconds;
+        }
+
+        /// <summary>
+        /// Marks <paramref name="slot"/> as engaged: a call to it rings as
+        /// usual, then shows BUSY with the engaged tone for five seconds and
+        /// hangs up. <see cref="JustConnected"/> never fires for such a call.
+        /// </summary>
+        public static void SetBusy(int slot, bool busy)
+        {
+            if (!_slotInfo.ContainsKey(slot))
+                return;
+
+            if (busy)
+                _busySlots.Add(slot);
+            else
+                _busySlots.Remove(slot);
         }
 
         // A claimed slot with no _slotInfo entry belongs to nobody: either it
@@ -138,6 +181,8 @@ namespace iFruitJailbreak
 
         public static void Update()
         {
+            AddonCompatCheck.Poll();
+
             int phoneState = GlobalVariable.Get(GtaMemory.PhoneStateGlobal).Read<int>();
             int callee = GlobalVariable.Get(GtaMemory.ContactInvolvedInCallGlobal).Read<int>();
 
@@ -162,13 +207,21 @@ namespace iFruitJailbreak
                     {
                         GlobalVariable.Get(GtaMemory.PhoneStateGlobal).Write<int>(GtaMemory.PhoneStateInCall);
 
+                        int dialMs;
+                        if (!_dialTimeoutMs.TryGetValue(callee, out dialMs))
+                            dialMs = Math.Max(DialingTimeMs, 500);
+
                         _activeSlot = callee;
                         _phase = CallPhase.Dialing;
-                        _connectAtGameTime = Game.GameTime + Math.Max(DialingTimeMs, 500);
+                        _connectAtGameTime = Game.GameTime + dialMs;
 
-                        StartRingSound();
+                        if (dialMs > 0)
+                            StartRingSound();
 
                         DrawCallScreen(callee, "CELL_211");
+
+                        if (dialMs <= 0)
+                            PickUp();
                     }
                     break;
 
@@ -182,11 +235,18 @@ namespace iFruitJailbreak
                     MaintainRingSound();
 
                     if (Game.GameTime >= _connectAtGameTime)
-                        Connect();
+                        PickUp();
                     break;
 
                 case CallPhase.Connected:
                     if (phoneState != GtaMemory.PhoneStateInCall)
+                        FinishHijackedCall(phoneState);
+                    break;
+
+                case CallPhase.Busy:
+                    // Hanging up after the tone is the same exit as the player
+                    // cancelling it: both leave through FinishHijackedCall.
+                    if (phoneState != GtaMemory.PhoneStateInCall || Game.GameTime >= _busyEndsAtGameTime)
                         FinishHijackedCall(phoneState);
                     break;
             }
@@ -295,6 +355,14 @@ namespace iFruitJailbreak
         public static bool IsDialing(int slot)
         {
             return _phase == CallPhase.Dialing && _activeSlot == slot;
+        }
+
+        // The slot of the call this module is currently running (ringing,
+        // connected or reporting busy), or -1. For the iFruitAddon2 layer,
+        // which must not hang up a call that belongs to someone else.
+        internal static int ActiveCallSlot
+        {
+            get { return _phase == CallPhase.Idle ? -1 : _activeSlot; }
         }
 
         public static void EndCall()
@@ -443,6 +511,26 @@ namespace iFruitJailbreak
             return HasClaimMarker(slot) && !_slotInfo.ContainsKey(slot);
         }
 
+        private static void PickUp()
+        {
+            if (_busySlots.Contains(_activeSlot))
+                ReportBusy();
+            else
+                Connect();
+        }
+
+        private static void ReportBusy()
+        {
+            StopRingSound();
+            DrawCallScreen(_activeSlot, "CELL_220");
+
+            _busySoundId = Function.Call<int>(Hash.GET_SOUND_ID);
+            Function.Call(Hash.PLAY_SOUND_FRONTEND, _busySoundId, "Remote_Engaged", "Phone_SoundSet_Default", true);
+
+            _busyEndsAtGameTime = Game.GameTime + BusyToneMs;
+            _phase = CallPhase.Busy;
+        }
+
         private static void Connect()
         {
             StopRingSound();
@@ -542,6 +630,14 @@ namespace iFruitJailbreak
         private static void ResetCallState()
         {
             StopRingSound();
+
+            if (_busySoundId != -1)
+            {
+                Function.Call(Hash.STOP_SOUND, _busySoundId);
+                Function.Call(Hash.RELEASE_SOUND_ID, _busySoundId);
+                _busySoundId = -1;
+            }
+
             _phase = CallPhase.Idle;
             _activeSlot = -1;
             _justConnectedFlag = false;

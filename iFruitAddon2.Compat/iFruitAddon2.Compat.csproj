@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Drop-in replacement for iFruitAddon2.dll. Mods compiled against the
+    original bind to the assembly NAME "iFruitAddon2" (it was never
+    strong-named), so the output file must keep exactly that name.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>iFruitAddon2</AssemblyName>
+    <RootNamespace>iFruitAddon2</RootNamespace>
+    <Deterministic>true</Deterministic>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+
+    <!-- Above every upstream release (last: 3.1.1), so the file's properties
+         tell at a glance which iFruitAddon2.dll is installed. -->
+    <Version>4.0.0</Version>
+    <AssemblyVersion>4.0.0.0</AssemblyVersion>
+    <FileVersion>4.0.0.0</FileVersion>
+    <Product>iFruit Jailbreak</Product>
+    <AssemblyTitle>iFruitAddon2 compatibility layer for iFruit Jailbreak</AssemblyTitle>
+    <Description>iFruitAddon2 compatibility layer for iFruit Jailbreak</Description>
+    <Copyright>Copyright © 2026. Portions Copyright (c) 2018 Bob74, MIT License.</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The marker iFruit Jailbreak looks for to tell this file from the original. -->
+    <AssemblyMetadata Include="iFruitJailbreak.iFruitAddon2Shim" Value="1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="ScriptHookVDotNet3">
+      <HintPath>..\..\SHDN 3.6.0\ScriptHookVDotNet3.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Drawing" />
+    <ProjectReference Include="..\iFruit Jailbreak\iFruit Jailbreak.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="LICENSE-iFruitAddon2.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

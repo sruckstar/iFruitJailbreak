@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Checks that the iFruitAddon2 compatibility layer exposes every public or
+    protected member of the original iFruitAddon2 releases, signature for
+    signature. Not part of the solution build; run it before a release:
+
+      ShimContractCheck.exe contract (shim dll) (original dll)...
+      ShimContractCheck.exe bind (mod dll) (dir holding the shim)...
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+  </ItemGroup>
+
+</Project>

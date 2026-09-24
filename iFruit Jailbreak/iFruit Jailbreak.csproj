@@ -51,6 +51,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AddonCompatCheck.cs" />
     <Compile Include="appContacts.cs" />
     <Compile Include="appDialer.cs" />
     <Compile Include="appHome.cs" />

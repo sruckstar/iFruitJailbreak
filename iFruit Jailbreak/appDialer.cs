@@ -108,6 +108,8 @@ namespace iFruitJailbreak
         /// <summary><b>Call every frame.</b> Detects dialed numbers and runs the call state machine.</summary>
         public static void Update()
         {
+            AddonCompatCheck.Poll();
+
             if (!GtaMemory.DialerSupported || _numbers.Count == 0)
                 return;
 

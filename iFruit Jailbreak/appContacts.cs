@@ -1323,6 +1323,22 @@ namespace iFruitJailbreak
             Function.Call(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, scaleform, "DISPLAY_VIEW");
             Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, 4);
             Function.Call(Hash.END_SCALEFORM_MOVIE_METHOD);
+
+            // The in-call keys appcontacts sets when it places a call itself
+            // (its func_107): only hang up. A virtual call is started from the
+            // contact list without appcontacts, so its keys would stay behind.
+            DrawSoftKey(scaleform, 1, false, SoftKey.Blank);
+            DrawSoftKey(scaleform, 2, false, SoftKey.Blank);
+            DrawSoftKey(scaleform, 3, true, SoftKey.HangUp);
+        }
+
+        private static void DrawSoftKey(int scaleform, int button, bool visible, int label)
+        {
+            Function.Call(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, scaleform, "SET_SOFT_KEYS");
+            Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, button);
+            Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, visible ? 1 : 0);
+            Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, label);
+            Function.Call(Hash.END_SCALEFORM_MOVIE_METHOD);
         }
 
         private static void PushScaleformLabel(string gxtLabel, string customText = null)

@@ -46,6 +46,7 @@ the phone's own movie.
 - Control alphabetical placement with a sort key
 - Detect when the player calls a custom contact, keep the call "connected", and end it from script
 - Remove contacts by slot ID
+- No limit on the number of contacts: once the game's ~56 free slots run out, further contacts are drawn into the list by the library ([virtual contacts](#4-virtual-contacts)) and can be called like any other — the game's own contacts are never touched
 - Survives ScriptHookVDotNet reloads without leaving broken "ghost" contacts behind
 
 **Phone numbers** *(new)*
@@ -73,7 +74,9 @@ the phone's own movie.
 
 - Mods made for [iFruitAddon2](https://github.com/Bob74/iFruitAddon2) (any release, 2.0 – 3.1.1, SHVDN2 or SHVDN3) run unchanged, with no recompilation
 - Their contacts go into the game's own phone book, next to everyone else's, instead of a separate phone
+- No limit on how many contacts they add together — past the free slots they become virtual contacts too
 - Dial delay, busy contacts, bold names and the *Answered* event behave as before
+- Shipped in the same archive as a drop-in `iFruitAddon2.dll`: unpack with replace, nothing to rename
 
 ## Requirements
 
@@ -83,6 +86,9 @@ the phone's own movie.
 | ScriptHookVDotNet | 3.x (`ScriptHookVDotNet3.dll`) |
 | GTA V Legacy (`GTA5.exe`) | Online 1.50 – 1.73 |
 | GTA V Enhanced (`GTA5_Enhanced.exe`) | Online 1.72 – 1.73 |
+
+iFruitAddon2 mods built for ScriptHookVDotNet 2 also need `ScriptHookVDotNet2.dll`, which comes
+with every ScriptHookVDotNet 3.x release.
 
 ## Installation
 
@@ -134,7 +140,8 @@ appTextMessage.Send("Hey, what's up?", MessageSender.FranklinSp);
 // Email: GXT key ID of the preview text, GXT key ID of the body, sender ID
 appMail.SendStrID(33, 33, MailSender.EpsilonStore);
 
-// Contact: display name + icon. Returns the slot ID (or throws if the pool is full).
+// Contact: display name + icon. Returns the contact ID (a slot, or a virtual
+// contact once the slot pool is full).
 int slot = appContacts.AddContact("Custom Contact", ContactIcon.SocialClub);
 
 // Phone number: digits the player can dial on the keypad + display name + icon.
@@ -179,6 +186,7 @@ ifruit_globals.ini          Global index database - GTA V Legacy
 ifruit_globals_enhanced.ini Global index database - GTA V Enhanced
 Example.cs                  Usage examples
 ExampleApps.cs              Usage examples for phone apps (both variants)
+ContactOverflowTest.cs      Test script for virtual contacts (adds contacts past the pool)
 DialerProbe.cs              Standalone read-only diagnostic for the dialed-number
                             globals (Legacy 1.73 / b3889 indices, hard-coded)
 
@@ -251,7 +259,7 @@ public class Example : Script
 
 | Member | Description |
 |---|---|
-| `int AddContact(string name, string icon = ContactIcon.Default, bool allOwners = true, int sortKey = -1)` | Adds a contact and returns its slot ID. `name` is shown in full on screen. `icon` is a character texture name — use `ContactIcon.*`. `allOwners` makes the contact visible for all three protagonists; `false` adds it only for the current one. `sortKey` controls alphabetical position (`-1` uses `DefaultSortKey`). When the slot pool is full the contact becomes a [virtual contact](#4-virtual-contacts) instead, and its ID is not a slot — every other method still accepts it. Throws if the icon name is too long, or if the pool is full and `UseVirtualContacts` is `false`. |
+| `int AddContact(string name, string icon = ContactIcon.Default, bool allOwners = true, int sortKey = -1, bool listed = true)` | Adds a contact and returns its slot ID. `name` is shown in full on screen. `icon` is a character texture name — use `ContactIcon.*`. `allOwners` makes the contact visible for all three protagonists; `false` adds it only for the current one. `sortKey` controls alphabetical position (`-1` uses `DefaultSortKey`). `listed = false` keeps the contact out of the phonebook (it can still call the player — see [Incoming calls](#incoming-calls)); unlisted contacts always need a real slot. When the slot pool is full the contact becomes a [virtual contact](#4-virtual-contacts) instead, and its ID is not a slot — every other method still accepts it. Throws if the icon name is too long, or if the pool is full and `UseVirtualContacts` is `false`. |
 | `void RemoveContact(int slot)` | Removes a contact previously added by this session and frees its slot. |
 | `bool IsVirtualContact(int contact)` | `true` when `AddContact` returned a [virtual contact](#4-virtual-contacts) — one drawn by the library rather than stored in a char-sheet slot. |
 | `bool UseVirtualContacts` | Default `true`. Set to `false` to make `AddContact` throw when the pool is full, as before. |
@@ -261,6 +269,7 @@ public class Example : Script
 | `bool IsDialing(int slot)` | `true` while the call to `slot` is still ringing. |
 | `void EndCall()` | Ends the active hijacked call and returns the phone to the home screen. |
 | `void SweepStalePoolSlots()` | Clears leftover data and orphaned iFruit slots from the pool. Never touches game or live custom contacts. Safe to call before adding contacts. |
+| `string GetContactName(int slot)` / `string GetContactIcon(int slot)` | Name and icon texture of a contact (slot or virtual). For a slot not added by this session they are read from the char sheet; an empty slot gives `""` / `ContactIcon.Default`. |
 | `void RepaintContactList()` | Forces an immediate phonebook repaint. Rarely needed — `Update()` does this automatically. |
 | `ContactIcon.*` | ~260 always-loaded character texture constants (e.g. `Michael`, `Lester`, `SocialClub`, `Default`). |
 | `DialogueIcon.*` / `HeistCrewIcon.*` / `WebIcon.*` | ~270 extra picture constants (mission dialogue speakers, heist crew, website/Bleeter profiles). These texture dictionaries are not resident: `AddContact`/`RegisterNumber` stream them in automatically and release them on `RemoveContact`/`UnregisterNumber`. |
@@ -636,7 +645,7 @@ too, and a second copy may be picked up instead.
 
 | iFruitAddon2 | With iFruit Jailbreak |
 |---|---|
-| `Contacts.Add` / `Remove` / `Clear` | Contact added to / removed from the phone book (within one frame) |
+| `Contacts.Add` / `Remove` / `Clear` | Contact added to / removed from the phone book (within one frame); past the free slots it becomes a [virtual contact](#4-virtual-contacts), listed after the game's contacts |
 | `Name`, `Icon`, `Bold` | Name and picture in the phone book and on the call screen; bold as before |
 | `DialTimeout` | Rings that long before answering; `0` answers at once |
 | `Active = false` | Rings, then *BUSY* with the engaged tone |
@@ -654,9 +663,13 @@ which mods use it, every contact it adds or removes, and any problem — to
 supported, the layer switches itself off with a notification: the mods keep running, only
 without their contacts.
 
-Known limits: the contact pool is shared (see [Contact Slot Limits](#contact-slot-limits)); a
-mod built against exactly iFruitAddon2 **2.0.0** that reads `CustomiFruit.Handle` will not load,
-because that one release had it static.
+Contacts from iFruitAddon2 mods and from mods using iFruit Jailbreak directly share the same
+slots; there is no cap on their total, because the overflow goes to virtual contacts (see
+[Contact Slot Limits](#contact-slot-limits)). Only if some mod turns `appContacts.UseVirtualContacts`
+off does a contact that finds no free slot wait: the layer logs it and retries every few seconds.
+
+Known limit: a mod built against exactly iFruitAddon2 **2.0.0** that reads `CustomiFruit.Handle`
+will not load, because that one release had it static.
 
 ## How It Works
 
@@ -919,4 +932,4 @@ The SMS array holds **165 slots** (indices 0–164). When all slots are occupied
 
 ## Contact Slot Limits
 
-Injected contacts share the character-sheet pool (slots 162–220, minus the reserved 212–214), giving roughly **56 usable slots** across all mods using this library (fewer on older game versions, which scan fewer char sheets). Once the pool runs out, one slot is kept as the proxy and every further `AddContact` returns a [virtual contact](#4-virtual-contacts), which has no fixed limit. Callers from `appIncomingCall.RegisterCaller` still need a real slot and throw `InvalidOperationException` when none is left; so does `AddContact` with `UseVirtualContacts = false`.
+Injected contacts share the character-sheet pool (slots 162–220, minus the reserved 212–214), giving roughly **56 usable slots** across all mods using this library (fewer on older game versions, which scan fewer char sheets). Contacts added through the [iFruitAddon2 layer](#ifruitaddon2-mods) count against the same pool. Once the pool runs out, one slot is kept as the proxy and every further listed `AddContact` returns a [virtual contact](#4-virtual-contacts), which has no fixed limit: virtual contacts are listed after the game's own contacts, sorted among themselves by `sortKey`, and are hidden while a mission uses the contact list to pick someone. Callers from `appIncomingCall.RegisterCaller` (and `AddContact` with `listed = false`) still need a real slot and throw `InvalidOperationException` when none is left; so does `AddContact` with `UseVirtualContacts = false`.

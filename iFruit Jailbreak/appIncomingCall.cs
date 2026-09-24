@@ -150,7 +150,16 @@ namespace iFruitJailbreak
                 return false;
             }
 
-            GlobalVariable.Get(GtaMemory.ContactInvolvedInCallGlobal).Write<int>(slot);
+            // A virtual contact has no char sheet of its own; the game's call
+            // globals get the proxy slot appContacts dresses up as it.
+            int callSlot = appContacts.CallSlotFor(slot);
+            if (callSlot < 0)
+            {
+                DiscardAdoptedSlot(slot);
+                return false;
+            }
+
+            GlobalVariable.Get(GtaMemory.ContactInvolvedInCallGlobal).Write<int>(callSlot);
             GlobalVariable.Get(GtaMemory.IncomingCallFlagGlobal).Write<int>(GtaMemory.IncomingCallRinging);
 
             // The hints have to be up BEFORE the phone rises: the raise

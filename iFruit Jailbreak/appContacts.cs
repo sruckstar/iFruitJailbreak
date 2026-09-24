@@ -41,6 +41,81 @@ namespace iFruitJailbreak
         public static int DialingTimeMs = 4000;
         public static int DefaultSortKey = 4900;
 
+        /// <summary>
+        /// When the character-sheet pool runs out, <see cref="AddContact(string, string, bool, int, bool)"/>
+        /// returns a <i>virtual</i> contact instead of throwing: one that owns
+        /// no slot and is drawn into the contact list below the game's own
+        /// rows. Set to <c>false</c> to get the old exception instead.
+        /// </summary>
+        public static bool UseVirtualContacts = true;
+
+        // ------------------------------------------------------------------
+        // Virtual contacts
+        //
+        // The pool is the ~56 char-sheet slots the game scans but never saves.
+        // The contact list itself has no such limit: the movie's list grows
+        // with whatever rows it is sent. So a contact past the pool is drawn
+        // as an extra row after the last row the game built, and the call is
+        // made through ONE shared "proxy" slot - unlisted, so the game never
+        // lists or counts it - whose name and picture are rewritten to the
+        // contact being called.
+        //
+        // The rows cannot be selected the game's way. appcontacts sends any
+        // row at or past its own row count down the online-players branch
+        // (func_176: "iLocal_76 >= iLocal_70" whenever the player is signed
+        // in), so the select press on a virtual row is taken by this module:
+        // it starts the call itself, before appcontacts sees the press when
+        // this script runs first in the frame, or right after it (switching
+        // its players screen into our call) when it runs second. The game's
+        // own rows are never drawn, remapped or answered here.
+        // ------------------------------------------------------------------
+
+        private class VirtualContact
+        {
+            public ContactInfo Info;
+            public int SortKey;
+            public int Order;
+            public int OnlyOwner; // -1: every phone owner
+        }
+
+        // Far above any char-sheet index, so an id can never be mistaken for
+        // a slot by code that reads the char sheet.
+        private const int VirtualIdBase = 0x10000;
+        private static int _nextVirtualId = VirtualIdBase;
+        private static int _nextVirtualOrder;
+        private static readonly Dictionary<int, VirtualContact> _virtual = new Dictionary<int, VirtualContact>();
+
+        private static int _proxySlot = -1;
+        private static int _proxyShows = -1;
+
+        // What the movie holds right now: _drawnVirtual[i] was drawn at row
+        // _drawnFirstRow + i. _drawnRows also counts rows blanked after their
+        // contact was removed, which stay in the movie until the next rebuild.
+        private static readonly List<int> _drawnVirtual = new List<int>();
+        private static int _drawnFirstRow = -1;
+        private static int _drawnRows;
+        private static bool _virtualListChanged;
+
+        // The highlighted row, as last reported by GET_CURRENT_SELECTION.
+        // Fresh only when the query was issued after the last input or view
+        // change that could have moved the highlight - a stale value is never
+        // acted on, so a press on one of the game's rows is never taken.
+        private static int _selection = -1;
+        private static bool _selectionFresh;
+        private static int _selQuery;
+        private static int _selQueryFrame = -1;
+        private static int _selInvalidFrame = -1;
+
+        private static int _listPrevPhoneState = -1;
+        private static int _listEnteredAt;
+        private const int FirstDrawDelayMs = 250;
+
+        // The movie keeps five rows on screen; a list built with fewer is
+        // laid out for that many and has to be re-shown to take new rows.
+        private const int ContactListVisibleRows = 5;
+
+        private static bool _raisedPhoneToEar;
+
         public static int AddContact(string customText, string iconLabel = ContactIcon.Default, bool allOwners = true, int sortKey = -1, bool listed = true)
         {
             if (string.IsNullOrEmpty(customText))
@@ -55,8 +130,32 @@ namespace iFruitJailbreak
             if (sortKey >= GtaMemory.SortKeySentinel)
                 sortKey = GtaMemory.SortKeySentinel - 1;
 
-            // Находим любой свободный слот
-            int slot = FindFreeSlot();
+            int slot;
+            if (listed && UseVirtualContacts)
+            {
+                slot = TryFindFreeSlot(-1);
+
+                // The last free slot is worth more as the proxy than as one
+                // more contact: without a proxy no virtual contact can be
+                // called, and nothing frees a slot for it later.
+                if (slot >= 0 && _proxySlot < 0 && TryFindFreeSlot(slot) < 0)
+                {
+                    ClaimProxySlot(slot);
+                    slot = -1;
+                }
+
+                if (slot < 0)
+                {
+                    if (_proxySlot >= 0 || TryClaimProxySlot())
+                        return AddVirtualContact(customText, iconLabel, allOwners, sortKey);
+
+                    slot = FindFreeSlot();
+                }
+            }
+            else
+            {
+                slot = FindFreeSlot();
+            }
 
             ClearSlot(slot);
 
@@ -94,12 +193,25 @@ namespace iFruitJailbreak
 
         private static int FindFreeSlot()
         {
+            int slot = TryFindFreeSlot(-1);
+            if (slot >= 0)
+                return slot;
+
+            throw new InvalidOperationException(
+                "iFruitJailbreak: All slots in the pool (" + GtaMemory.ContactSlotPoolBottom + ".." +
+                GtaMemory.ContactSlotPoolTop + ") are occupied by ACTIVE contacts. Free up " +
+                "unnecessary ones using RemoveContact");
+        }
+
+        // A free pool slot other than `skip`, or -1.
+        private static int TryFindFreeSlot(int skip)
+        {
             for (int slot = GtaMemory.ContactSlotPoolTop; slot >= GtaMemory.ContactSlotPoolBottom; slot--)
             {
-                if (GtaMemory.IsReservedSlot(slot))
+                if (slot == skip || GtaMemory.IsReservedSlot(slot))
                     continue;
 
-                if (_slotInfo.ContainsKey(slot))
+                if (IsOwnedSlot(slot))
                     continue;
 
                 if (IsOrphanedClaim(slot))
@@ -114,14 +226,22 @@ namespace iFruitJailbreak
                 return slot;
             }
 
-            throw new InvalidOperationException(
-                "iFruitJailbreak: All slots in the pool (" + GtaMemory.ContactSlotPoolBottom + ".." +
-                GtaMemory.ContactSlotPoolTop + ") are occupied by ACTIVE contacts. Free up " +
-                "unnecessary ones using RemoveContact");
+            return -1;
+        }
+
+        private static bool IsOwnedSlot(int slot)
+        {
+            return _slotInfo.ContainsKey(slot) || slot == _proxySlot;
         }
 
         public static void RemoveContact(int slot)
         {
+            if (IsVirtualContact(slot))
+            {
+                RemoveVirtualContact(slot);
+                return;
+            }
+
             ContactInfo info;
             if (!_slotInfo.TryGetValue(slot, out info))
                 return;
@@ -144,7 +264,7 @@ namespace iFruitJailbreak
         /// </summary>
         public static void SetDialTimeout(int slot, int milliseconds)
         {
-            if (!_slotInfo.ContainsKey(slot))
+            if (!Exists(slot))
                 return;
 
             if (milliseconds < 0)
@@ -160,7 +280,7 @@ namespace iFruitJailbreak
         /// </summary>
         public static void SetBusy(int slot, bool busy)
         {
-            if (!_slotInfo.ContainsKey(slot))
+            if (!Exists(slot))
                 return;
 
             if (busy)
@@ -200,28 +320,37 @@ namespace iFruitJailbreak
 
             MonitorContactList(phoneState);
 
+            // A call started from a virtual row has already moved the phone
+            // on; the phase handlers below would read this frame's stale state.
+            if (MonitorVirtualRows(phoneState, callee))
+                return;
+
             switch (_phase)
             {
                 case CallPhase.Idle:
                     if (phoneState == GtaMemory.PhoneStateDialing && _slotInfo.ContainsKey(callee))
                     {
-                        GlobalVariable.Get(GtaMemory.PhoneStateGlobal).Write<int>(GtaMemory.PhoneStateInCall);
-
-                        int dialMs;
-                        if (!_dialTimeoutMs.TryGetValue(callee, out dialMs))
-                            dialMs = Math.Max(DialingTimeMs, 500);
-
-                        _activeSlot = callee;
-                        _phase = CallPhase.Dialing;
-                        _connectAtGameTime = Game.GameTime + dialMs;
-
-                        if (dialMs > 0)
-                            StartRingSound();
-
-                        DrawCallScreen(callee, "CELL_211");
-
-                        if (dialMs <= 0)
-                            PickUp();
+                        BeginOutgoingCall(callee);
+                    }
+                    else if (phoneState == GtaMemory.PhoneStateDialing && callee == _proxySlot && _proxySlot >= 0)
+                    {
+                        // The game placed the call itself: a virtual row was
+                        // picked before its highlight could be confirmed, and
+                        // with nobody signed in appcontacts routes such a row
+                        // through the row map, where every virtual row names
+                        // the proxy. Which contact it was is the movie's last
+                        // reported selection; without one there is nobody to
+                        // put on the line.
+                        int id = VirtualAtRow(_selection);
+                        if (id >= 0)
+                        {
+                            PrepareProxy(id);
+                            BeginOutgoingCall(id);
+                        }
+                        else
+                        {
+                            FinishHijackedCall(phoneState);
+                        }
                     }
                     break;
 
@@ -250,6 +379,30 @@ namespace iFruitJailbreak
                         FinishHijackedCall(phoneState);
                     break;
             }
+        }
+
+        // Takes over a call to `contact` (a slot or a virtual id) and puts
+        // the ringing call screen up. The phone must already be showing a
+        // call or the contact list; this is the in-call state either way.
+        private static void BeginOutgoingCall(int contact)
+        {
+            GlobalVariable.Get(GtaMemory.PhoneStateGlobal).Write<int>(GtaMemory.PhoneStateInCall);
+
+            int dialMs;
+            if (!_dialTimeoutMs.TryGetValue(contact, out dialMs))
+                dialMs = Math.Max(DialingTimeMs, 500);
+
+            _activeSlot = contact;
+            _phase = CallPhase.Dialing;
+            _connectAtGameTime = Game.GameTime + dialMs;
+
+            if (dialMs > 0)
+                StartRingSound();
+
+            DrawCallScreen(contact, "CELL_211");
+
+            if (dialMs <= 0)
+                PickUp();
         }
 
         private static void FinishHijackedCall(int currentPhoneState)
@@ -324,9 +477,18 @@ namespace iFruitJailbreak
             if (!any)
                 return;
 
+            ShowContactListView(scaleform);
+        }
+
+        // Re-shows the list, which rebuilds it from the data the movie holds
+        // and puts the highlight back on the first row.
+        private static void ShowContactListView(int scaleform)
+        {
             Function.Call(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, scaleform, "DISPLAY_VIEW");
             Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, 2);
             Function.Call(Hash.END_SCALEFORM_MOVIE_METHOD);
+
+            InvalidateSelection();
         }
 
         private static bool IsContactsAppRunning()
@@ -334,9 +496,587 @@ namespace iFruitJailbreak
             return Function.Call<int>((Hash)0x2C83A9DA6BFFC4F9, Game.GenerateHash("appcontacts")) > 0;
         }
 
+        // ------------------------------------------------------------------
+        // Virtual contacts - registry and proxy slot
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// <c>true</c> when <paramref name="contact"/> is a virtual contact:
+        /// one added after the character-sheet pool ran out, which owns no
+        /// slot and is drawn into the contact list by this library, below the
+        /// game's own contacts. Every appContacts and appIncomingCall method
+        /// accepts it exactly like a slot.
+        /// </summary>
+        public static bool IsVirtualContact(int contact)
+        {
+            return contact >= VirtualIdBase;
+        }
+
+        private static bool Exists(int contact)
+        {
+            return _slotInfo.ContainsKey(contact) || _virtual.ContainsKey(contact);
+        }
+
+        private static bool TryGetInfo(int contact, out ContactInfo info)
+        {
+            if (_slotInfo.TryGetValue(contact, out info))
+                return true;
+
+            VirtualContact v;
+            if (_virtual.TryGetValue(contact, out v))
+            {
+                info = v.Info;
+                return true;
+            }
+
+            info = null;
+            return false;
+        }
+
+        private static int AddVirtualContact(string customText, string iconLabel, bool allOwners, int sortKey)
+        {
+            int id = _nextVirtualId++;
+
+            _virtual[id] = new VirtualContact
+            {
+                Info = new ContactInfo { CustomText = customText, IconTxd = iconLabel },
+                SortKey = sortKey,
+                Order = _nextVirtualOrder++,
+                OnlyOwner = allOwners ? -1 : Owner
+            };
+
+            IconTextures.Request(iconLabel);
+            _virtualListChanged = true;
+            return id;
+        }
+
+        private static void RemoveVirtualContact(int id)
+        {
+            VirtualContact v;
+            if (!_virtual.TryGetValue(id, out v))
+                return;
+
+            _virtual.Remove(id);
+            _dialTimeoutMs.Remove(id);
+            _busySlots.Remove(id);
+            IconTextures.Release(v.Info.IconTxd);
+            _virtualListChanged = true;
+
+            if (_proxyShows == id)
+                _proxyShows = -1;
+
+            if (_activeSlot == id)
+                ResetCallState();
+        }
+
+        private static bool TryClaimProxySlot()
+        {
+            int slot = TryFindFreeSlot(-1);
+            if (slot < 0)
+                return false;
+
+            ClaimProxySlot(slot);
+            return true;
+        }
+
+        // The proxy is a claimed slot that is never listed, so the list
+        // builder neither shows it nor counts it as a row. Once claimed it is
+        // kept for the session: giving it back could leave virtual contacts
+        // with no slot to call through.
+        private static void ClaimProxySlot(int slot)
+        {
+            ClearSlot(slot);
+
+            // Owned before the claim marker goes down, for the same reason as
+            // in AddContact: another fiber's sweep must never see a marker
+            // with no owner.
+            _proxySlot = slot;
+            _proxyShows = -1;
+            WriteClaimMarker(slot, GtaMemory.ClaimMarkerValue);
+        }
+
+        // Dresses the proxy as `id`, for whatever the game draws from the
+        // char sheet on its own while the call is being set up.
+        private static void PrepareProxy(int id)
+        {
+            if (_proxySlot < 0 || _proxyShows == id)
+                return;
+
+            VirtualContact v;
+            if (!_virtual.TryGetValue(id, out v))
+                return;
+
+            WriteIdentity(_proxySlot, v.Info.CustomText, v.Info.IconTxd);
+            _proxyShows = id;
+        }
+
+        // The char-sheet slot that stands for `contact` in the game's call
+        // globals: the slot itself, or the proxy dressed as the virtual
+        // contact. -1 when a virtual contact cannot be put on a call.
+        internal static int CallSlotFor(int contact)
+        {
+            if (!IsVirtualContact(contact))
+                return contact;
+
+            if (_proxySlot < 0 || !_virtual.ContainsKey(contact))
+                return -1;
+
+            PrepareProxy(contact);
+            return _proxySlot;
+        }
+
+        // ------------------------------------------------------------------
+        // Virtual contacts - the rows in the contact list
+        // ------------------------------------------------------------------
+
+        private static bool VirtualRowsAllowed()
+        {
+            if (!UseVirtualContacts || _virtual.Count == 0 || _proxySlot < 0)
+                return false;
+
+            // Single player only: the online list is built by another
+            // function, and its rows past the contacts are real players.
+            if (Function.Call<bool>(Hash.NETWORK_IS_GAME_IN_PROGRESS))
+                return false;
+
+            // A mission picking a contact, the alternate list input and the
+            // three-row special list all give a selection another meaning.
+            int flags = GlobalVariable.Get(GtaMemory.CellphoneFlagsGlobal).Read<int>();
+            if ((flags & (1 << GtaMemory.ContactPickModeBit)) != 0 ||
+                (flags & (1 << GtaMemory.ContactListAltInputBit)) != 0)
+                return false;
+
+            int flags2 = GlobalVariable.Get(GtaMemory.CellphoneFlags2Global).Read<int>();
+            if ((flags2 & (1 << GtaMemory.ContactListSpecialModeBit)) != 0)
+                return false;
+
+            return GlobalVariable.Get(GtaMemory.IncomingCallFlagGlobal).Read<int>() == GtaMemory.IncomingCallNone;
+        }
+
+        // Runs the virtual rows for this frame. Returns true when it started
+        // a call, which has moved the phone to another state.
+        private static bool MonitorVirtualRows(int phoneState, int callee)
+        {
+            int previousState = _listPrevPhoneState;
+            _listPrevPhoneState = phoneState;
+
+            // Only the list itself, and the frame right after leaving it (when
+            // appcontacts may have acted on a press first), are of interest.
+            if (phoneState != GtaMemory.PhoneStateContactList && previousState != GtaMemory.PhoneStateContactList)
+                return false;
+
+            if (_phase != CallPhase.Idle || !VirtualRowsAllowed())
+            {
+                InvalidateSelection();
+                return false;
+            }
+
+            if (phoneState == GtaMemory.PhoneStateContactList && previousState != GtaMemory.PhoneStateContactList)
+            {
+                // Every way into the list re-shows it from the first row.
+                _listEnteredAt = Game.GameTime;
+                InvalidateSelection();
+                return false;
+            }
+
+            if (phoneState == GtaMemory.PhoneStateContactList && _drawnFirstRow >= 0 && !RowMapHoldsProxy(_drawnFirstRow))
+            {
+                // The game rebuilt the list: the movie's rows were emptied,
+                // the highlight went back to the top, and the rows have to be
+                // drawn again after the game's new last row.
+                _drawnFirstRow = -1;
+                _drawnRows = 0;
+                _drawnVirtual.Clear();
+                InvalidateSelection();
+            }
+
+            // The press is aimed at the row that was highlighted before this
+            // frame's input. A navigation press in the same frame is applied
+            // first by the game, so the target is unknown - leave it to the game.
+            int highlighted = _selectionFresh ? VirtualAtRow(_selection) : -1;
+            if (NavigationJustPressed())
+            {
+                InvalidateSelection();
+                highlighted = -1;
+            }
+
+            bool selectPressed = highlighted >= 0 && SelectJustPressed();
+
+            if (phoneState == GtaMemory.PhoneStateContactList)
+            {
+                if (!IsContactsAppRunning())
+                {
+                    InvalidateSelection();
+                    return false;
+                }
+
+                if (selectPressed && GlobalVariable.Get(GtaMemory.PhoneInputDebounceGlobal).Read<int>() == 0 &&
+                    !Function.Call<bool>(Hash.IS_PLAYER_CLIMBING, Game.Player.Handle))
+                {
+                    // This script got to the press before appcontacts: take it.
+                    if (StartVirtualCall(highlighted, true))
+                        return true;
+
+                    // Not callable now (a mission wants one particular
+                    // contact). Mark the press handled the way the game does,
+                    // so appcontacts does not send the row down its players branch.
+                    GlobalVariable.Get(GtaMemory.PhoneInputDebounceGlobal).Write<int>(1);
+                }
+
+                KeepVirtualRowsDrawn();
+
+                if (_drawnFirstRow >= 0)
+                {
+                    PollSelection();
+
+                    int shown = _selectionFresh ? VirtualAtRow(_selection) : -1;
+                    if (shown >= 0)
+                        PrepareProxy(shown);
+                }
+                return false;
+            }
+
+            InvalidateSelection();
+
+            if (!selectPressed || previousState != GtaMemory.PhoneStateContactList)
+                return false;
+
+            // appcontacts ran first this frame and already acted on the press.
+            // Signed in, it took the virtual row for an online player and
+            // opened its players screen (func_181): turn that into our call.
+            if (phoneState == GtaMemory.PhoneStateAppNested && IsContactsAppRunning())
+                return StartVirtualCall(highlighted, true);
+
+            // Signed out, it looked the row up in the row map, found the
+            // proxy and placed the call itself - phone at the ear included.
+            if (phoneState == GtaMemory.PhoneStateDialing && callee == _proxySlot)
+                return StartVirtualCall(highlighted, false);
+
+            return false;
+        }
+
+        private static bool StartVirtualCall(int id, bool raisePhone)
+        {
+            if (!_virtual.ContainsKey(id) || !CallLockAllows())
+                return false;
+
+            PrepareProxy(id);
+            GlobalVariable.Get(GtaMemory.ContactInvolvedInCallGlobal).Write<int>(_proxySlot);
+
+            // What appcontacts does after acting on a select: the press is
+            // spent until the button is released (flashhand clears it then).
+            GlobalVariable.Get(GtaMemory.PhoneInputDebounceGlobal).Write<int>(1);
+
+            if (raisePhone)
+                RaisePhoneToEar();
+
+            InvalidateSelection();
+            BeginOutgoingCall(id);
+            return true;
+        }
+
+        // While a mission insists on one contact, appcontacts refuses every
+        // other call. A virtual contact is never that contact.
+        private static bool CallLockAllows()
+        {
+            if (GtaMemory.CallLockContactGlobal < 0)
+                return true;
+
+            return GlobalVariable.Get(GtaMemory.CallLockContactGlobal).Read<int>() == GtaMemory.CallLockNone;
+        }
+
+        private static int _nextDrawAttemptAt;
+
+        private static void KeepVirtualRowsDrawn()
+        {
+            if (_drawnFirstRow >= 0 && !_virtualListChanged)
+                return;
+
+            // A list that has just opened is still being built by appcontacts
+            // (it empties the movie's list, waits a frame, then fills it).
+            // Rows drawn before that would be wiped or land on stale rows.
+            if (Game.GameTime - _listEnteredAt < FirstDrawDelayMs || Game.GameTime < _nextDrawAttemptAt)
+                return;
+
+            int scaleform = GlobalVariable.Get(GtaMemory.PhoneScaleformHandleGlobal).Read<int>();
+            if (scaleform == 0)
+                return;
+
+            DrawVirtualRows(scaleform);
+        }
+
+        private static void DrawVirtualRows(int scaleform)
+        {
+            // Redraw in place when only our own contacts changed; after a
+            // rebuild, start right after the game's last row.
+            int first = _drawnFirstRow >= 0 ? _drawnFirstRow : FindFirstFreeRow();
+            if (first >= GtaMemory.ContactListRowCount)
+            {
+                // Every row is the game's: nowhere to go, and nowhere to put
+                // the marker that tells a rebuild apart.
+                _nextDrawAttemptAt = Game.GameTime + 1000;
+                return;
+            }
+
+            List<int> ids = VisibleVirtualContacts();
+
+            _drawnVirtual.Clear();
+            _drawnVirtual.AddRange(ids);
+
+            for (int i = 0; i < ids.Count; i++)
+                PushContactRow(scaleform, first + i, _virtual[ids[i]].Info);
+
+            // Rows of contacts removed while the list is open cannot be taken
+            // out of the movie; blank them until the next rebuild does.
+            for (int i = ids.Count; i < _drawnRows; i++)
+                PushBlankRow(scaleform, first + i);
+
+            // Every virtual row names the proxy in the row map. The first one
+            // doubles as the marker: the game rewrites the whole map when it
+            // rebuilds the list, and never puts an unlisted slot in it. The
+            // rest are there for a press appcontacts handles itself while
+            // signed out - it then calls the proxy instead of an empty slot.
+            int rows = Math.Max(1, Math.Max(ids.Count, _drawnRows));
+            for (int i = 0; i < rows && first + i < GtaMemory.ContactListRowCount; i++)
+                GlobalVariable.Get(GtaMemory.ContactListRow(first + i)).Write<int>(_proxySlot);
+
+            bool wasDrawn = _drawnFirstRow >= 0;
+            _drawnRows = Math.Max(_drawnRows, ids.Count);
+            _drawnFirstRow = first;
+            _virtualListChanged = false;
+
+            // A list shown with fewer than five rows is laid out for that many
+            // and ignores rows added after it; show it again to pick them up.
+            // With five or more it reads new rows as the player scrolls.
+            if (ids.Count > 0 && first < ContactListVisibleRows)
+                ShowContactListView(scaleform);
+            else if (!wasDrawn)
+                InvalidateSelection();
+        }
+
+        // The first row the game did not fill: it gives every row it has no
+        // contact left for the scan bound as a sentinel, and those rows are
+        // always a tail, because the rows are filled in sort order.
+        private static int FindFirstFreeRow()
+        {
+            int sentinel = GtaMemory.ContactListRowSentinel;
+
+            for (int row = 0; row < GtaMemory.ContactListRowCount; row++)
+            {
+                int slot = GlobalVariable.Get(GtaMemory.ContactListRow(row)).Read<int>();
+                if (slot == sentinel || slot == _proxySlot)
+                    return row;
+            }
+
+            return GtaMemory.ContactListRowCount;
+        }
+
+        private static bool RowMapHoldsProxy(int row)
+        {
+            if (row >= GtaMemory.ContactListRowCount)
+                return false;
+
+            return GlobalVariable.Get(GtaMemory.ContactListRow(row)).Read<int>() == _proxySlot;
+        }
+
+        private static List<int> VisibleVirtualContacts()
+        {
+            int owner = Owner;
+            var ids = new List<int>();
+
+            foreach (KeyValuePair<int, VirtualContact> entry in _virtual)
+            {
+                if (entry.Value.OnlyOwner < 0 || entry.Value.OnlyOwner == owner)
+                    ids.Add(entry.Key);
+            }
+
+            ids.Sort((a, b) =>
+            {
+                VirtualContact x = _virtual[a], y = _virtual[b];
+                int bySortKey = x.SortKey.CompareTo(y.SortKey);
+                return bySortKey != 0 ? bySortKey : x.Order.CompareTo(y.Order);
+            });
+
+            return ids;
+        }
+
+        private static int VirtualAtRow(int row)
+        {
+            if (_drawnFirstRow < 0)
+                return -1;
+
+            int i = row - _drawnFirstRow;
+            if (i < 0 || i >= _drawnVirtual.Count)
+                return -1;
+
+            int id = _drawnVirtual[i];
+            return _virtual.ContainsKey(id) ? id : -1;
+        }
+
+        private static void PushContactRow(int scaleform, int row, ContactInfo info)
+        {
+            Function.Call(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, scaleform, "SET_DATA_SLOT");
+            Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, 2);
+            Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, row);
+            Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, 0);
+            PushScaleformLabel("CELL_2000", info.CustomText);
+            PushScaleformLabel("CELL_2000", info.CustomText);
+            PushScaleformLabel("CELL_2000", info.IconTxd);
+            Function.Call(Hash.END_SCALEFORM_MOVIE_METHOD);
+        }
+
+        // A data slot with nothing after its index is an empty row: no name,
+        // no picture, no missed-call mark.
+        private static void PushBlankRow(int scaleform, int row)
+        {
+            Function.Call(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, scaleform, "SET_DATA_SLOT");
+            Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, 2);
+            Function.Call(Hash.SCALEFORM_MOVIE_METHOD_ADD_PARAM_INT, row);
+            Function.Call(Hash.END_SCALEFORM_MOVIE_METHOD);
+        }
+
+        // ------------------------------------------------------------------
+        // Virtual contacts - the highlighted row and the player's input
+        // ------------------------------------------------------------------
+
+        // Asks the movie for its highlighted row every frame. The answer
+        // arrives a frame or so later, and only counts if the question went
+        // out after the last thing that could have moved the highlight.
+        private static void PollSelection()
+        {
+            int frame = Function.Call<int>(Hash.GET_FRAME_COUNT);
+
+            if (_selQueryFrame >= 0)
+            {
+                if (Function.Call<bool>(Hash.IS_SCALEFORM_MOVIE_METHOD_RETURN_VALUE_READY, _selQuery))
+                {
+                    int row = Function.Call<int>(Hash.GET_SCALEFORM_MOVIE_METHOD_RETURN_VALUE_INT, _selQuery);
+                    if (_selQueryFrame > _selInvalidFrame)
+                    {
+                        _selection = row;
+                        _selectionFresh = true;
+                    }
+                    _selQueryFrame = -1;
+                }
+                else if (frame - _selQueryFrame > 60)
+                {
+                    _selQueryFrame = -1;
+                }
+            }
+
+            if (_selQueryFrame >= 0)
+                return;
+
+            int scaleform = GlobalVariable.Get(GtaMemory.PhoneScaleformHandleGlobal).Read<int>();
+            if (scaleform == 0)
+                return;
+
+            Function.Call(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, scaleform, "GET_CURRENT_SELECTION");
+            _selQuery = Function.Call<int>(Hash.END_SCALEFORM_MOVIE_METHOD_RETURN_VALUE);
+            _selQueryFrame = frame;
+        }
+
+        private static void InvalidateSelection()
+        {
+            _selectionFresh = false;
+            _selInvalidFrame = Function.Call<int>(Hash.GET_FRAME_COUNT);
+        }
+
+        // Cellphone up / down / left / right and the two scroll inputs. The
+        // phone's own ids are read from its globals as well; any one of them
+        // counts, since treating an extra press as navigation only costs a
+        // frame of waiting for the movie.
+        private static readonly int[] ListNavigationControls = { 172, 173, 174, 175, 180, 181 };
+
+        private static bool NavigationJustPressed()
+        {
+            if (PhoneControlJustPressed(GtaMemory.PhoneListUpControlGlobal) ||
+                PhoneControlJustPressed(GtaMemory.PhoneListDownControlGlobal) ||
+                PhoneControlJustPressed(GtaMemory.PhoneListPageUpControlGlobal) ||
+                PhoneControlJustPressed(GtaMemory.PhoneListPageDownControlGlobal))
+                return true;
+
+            foreach (int control in ListNavigationControls)
+            {
+                if (ControlJustPressed(control))
+                    return true;
+            }
+            return false;
+        }
+
+        // The select press exactly as appcontacts reads it (func_174): the
+        // phone's select control, ignored under the pause menu, a warning
+        // screen or an open on-screen keyboard.
+        private static bool SelectJustPressed()
+        {
+            if (!PhoneControlJustPressed(GtaMemory.PhoneSelectControlGlobal))
+                return false;
+
+            if (Function.Call<bool>(Hash.IS_PAUSE_MENU_ACTIVE) || Function.Call<bool>(Hash.IS_WARNING_MESSAGE_ACTIVE))
+                return false;
+
+            return Function.Call<int>(Hash.UPDATE_ONSCREEN_KEYBOARD) != 0;
+        }
+
+        private static bool PhoneControlJustPressed(int controlGlobal)
+        {
+            return ControlJustPressed(GlobalVariable.Get(controlGlobal).Read<int>());
+        }
+
+        private static bool ControlJustPressed(int control)
+        {
+            if (control < 0 || control > 400)
+                return false;
+
+            return Function.Call<bool>(Hash.IS_CONTROL_JUST_PRESSED, 2, control) ||
+                   Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, 2, control);
+        }
+
+        // What appcontacts does when it places a call itself (func_122): the
+        // phone goes to the ear, on foot and without a helmet in the way.
+        private static void RaisePhoneToEar()
+        {
+            Ped ped = Game.Player.Character;
+            if (ped == null || !ped.Exists() || ped.IsDead)
+                return;
+
+            if (ped.IsInVehicle() ||
+                Function.Call<bool>(Hash.IS_PED_WEARING_HELMET, ped) ||
+                Function.Call<bool>(Hash.IS_PED_IN_COVER, ped, false))
+                return;
+
+            if (GlobalVariable.Get(GtaMemory.PrologueGlobal).Read<int>() != 0)
+                return;
+
+            var flags = GlobalVariable.Get(GtaMemory.CellphoneFlagsGlobal);
+            flags.Write<int>(flags.Read<int>() | (1 << GtaMemory.PhoneAtEarBit));
+            Function.Call(Hash.TASK_USE_MOBILE_PHONE, ped, true, 1);
+            _raisedPhoneToEar = true;
+        }
+
+        // Undoes RaisePhoneToEar the way appcontacts does (func_315), unless
+        // the game has already lowered the phone itself.
+        private static void LowerPhoneFromEar()
+        {
+            if (!_raisedPhoneToEar)
+                return;
+            _raisedPhoneToEar = false;
+
+            var flags = GlobalVariable.Get(GtaMemory.CellphoneFlagsGlobal);
+            int value = flags.Read<int>();
+            if ((value & (1 << GtaMemory.PhoneAtEarBit)) == 0)
+                return;
+
+            flags.Write<int>(value & ~(1 << GtaMemory.PhoneAtEarBit));
+
+            Ped ped = Game.Player.Character;
+            if (ped != null && ped.Exists() && !ped.IsDead)
+                Function.Call(Hash.TASK_USE_MOBILE_PHONE, ped, false, 1);
+        }
+
         public static bool JustConnected(int slot)
         {
-            if (!_slotInfo.ContainsKey(slot))
+            if (!Exists(slot))
                 return false;
 
             if (_justConnectedFlag && _justConnectedSlot == slot)
@@ -386,6 +1126,11 @@ namespace iFruitJailbreak
                 if (GtaMemory.IsReservedSlot(slot))
                     continue;
 
+                // This session's own slots, listed or not (callers and the
+                // proxy are unlisted but very much alive).
+                if (IsOwnedSlot(slot))
+                    continue;
+
                 if (IsOrphanedClaim(slot))
                 {
                     ClearSlot(slot);
@@ -429,8 +1174,12 @@ namespace iFruitJailbreak
         public static string GetContactName(int slot)
         {
             ContactInfo info;
-            if (_slotInfo.TryGetValue(slot, out info))
+            if (TryGetInfo(slot, out info))
                 return info.CustomText;
+
+            // A virtual id names no char sheet; one that is gone has no name.
+            if (IsVirtualContact(slot))
+                return "";
 
             return ReadLabel(slot);
         }
@@ -442,8 +1191,11 @@ namespace iFruitJailbreak
         public static string GetContactIcon(int slot)
         {
             ContactInfo info;
-            if (_slotInfo.TryGetValue(slot, out info))
+            if (TryGetInfo(slot, out info))
                 return info.IconTxd;
+
+            if (IsVirtualContact(slot))
+                return ContactIcon.Default;
 
             string icon = ReadIcon(slot);
             return string.IsNullOrEmpty(icon) ? ContactIcon.Default : icon;
@@ -508,7 +1260,7 @@ namespace iFruitJailbreak
 
         private static bool IsOrphanedClaim(int slot)
         {
-            return HasClaimMarker(slot) && !_slotInfo.ContainsKey(slot);
+            return HasClaimMarker(slot) && !IsOwnedSlot(slot);
         }
 
         private static void PickUp()
@@ -548,7 +1300,7 @@ namespace iFruitJailbreak
                 return;
 
             ContactInfo info;
-            if (!_slotInfo.TryGetValue(slot, out info))
+            if (!TryGetInfo(slot, out info))
                 return;
 
             Function.Call(Hash.BEGIN_SCALEFORM_MOVIE_METHOD, scaleform, "SET_DATA_SLOT_EMPTY");
@@ -630,6 +1382,7 @@ namespace iFruitJailbreak
         private static void ResetCallState()
         {
             StopRingSound();
+            LowerPhoneFromEar();
 
             if (_busySoundId != -1)
             {

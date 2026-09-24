@@ -251,8 +251,10 @@ public class Example : Script
 
 | Member | Description |
 |---|---|
-| `int AddContact(string name, string icon = ContactIcon.Default, bool allOwners = true, int sortKey = -1)` | Adds a contact and returns its slot ID. `name` is shown in full on screen. `icon` is a character texture name — use `ContactIcon.*`. `allOwners` makes the contact visible for all three protagonists; `false` adds it only for the current one. `sortKey` controls alphabetical position (`-1` uses `DefaultSortKey`). Throws if the pool is full or the icon name is too long. |
+| `int AddContact(string name, string icon = ContactIcon.Default, bool allOwners = true, int sortKey = -1)` | Adds a contact and returns its slot ID. `name` is shown in full on screen. `icon` is a character texture name — use `ContactIcon.*`. `allOwners` makes the contact visible for all three protagonists; `false` adds it only for the current one. `sortKey` controls alphabetical position (`-1` uses `DefaultSortKey`). When the slot pool is full the contact becomes a [virtual contact](#4-virtual-contacts) instead, and its ID is not a slot — every other method still accepts it. Throws if the icon name is too long, or if the pool is full and `UseVirtualContacts` is `false`. |
 | `void RemoveContact(int slot)` | Removes a contact previously added by this session and frees its slot. |
+| `bool IsVirtualContact(int contact)` | `true` when `AddContact` returned a [virtual contact](#4-virtual-contacts) — one drawn by the library rather than stored in a char-sheet slot. |
+| `bool UseVirtualContacts` | Default `true`. Set to `false` to make `AddContact` throw when the pool is full, as before. |
 | `void Update()` | **Call every frame.** Runs the call state machine and repaints the phonebook/DIALING/call screens. |
 | `bool JustConnected(int slot)` | `true` for one frame, when a call to `slot` transitions to connected. |
 | `bool IsInCall(int slot)` | `true` while the call to `slot` is connected. |
@@ -704,7 +706,17 @@ The phone's state lives in `Global_21610.f_1`. When the player dials an iFruit c
 
 Any exit from a hijacked call forces the phone back to the home screen. This is deliberate: the native contacts thread only terminates when the phone returns to a low state, and its dial sub-machine keeps its ringing/BUSY timers in thread-local variables. If the thread were left alive with a frozen, expired timer, a later call would instantly read as **BUSY**. Returning to the home screen lets the thread die so the next call starts fresh.
 
-#### 4. Surviving script reloads
+#### 4. Virtual contacts
+
+The contact list on screen is not limited the way the char-sheet pool is: the phone's `CONTACTLIST` movie takes as many rows as it is sent and creates them lazily as the player scrolls. So once the pool is full, `AddContact` returns a **virtual contact** — an ID above `0x10000` that owns no slot — and the library appends its rows **after the last row the game built**, sorted among themselves by `sortKey`. The game's own rows (every story contact, including ones unlocked later in the story) are never moved, redrawn or remapped: virtual contacts always come last.
+
+Those rows cannot be selected the game's way. appcontacts turns the selected row into a contact through its row map, but any row at or past its own contact count goes down its online-players branch instead. So the library watches the highlighted row itself (`GET_CURRENT_SELECTION`, re-asked after every navigation press or view change, and never trusted until then), and when the player presses select on a virtual row it starts the call itself — before appcontacts sees the press, or, if appcontacts got there first in that frame, straight out of the screen it opened. A press on one of the game's rows is always left to the game.
+
+The call goes through a single **proxy slot**: the last free pool slot is kept back as soon as the pool runs out, left *unlisted* (so the game never shows or counts it), and dressed with the name and picture of whichever virtual contact is being called. Everything else — `JustConnected`, `SetBusy`, `SetDialTimeout`, `appIncomingCall.StartCall` — works on virtual contacts exactly as on slots.
+
+Virtual rows are left out entirely while a mission uses the contact list for a pick (cellphone flags bit 9), in the list's other special modes, online, and while the phone is ringing; and a virtual contact cannot be called while a mission only allows one particular contact (the optional `CallLockContactGlobal` database key).
+
+#### 5. Surviving script reloads
 
 The character sheet lives in the game's memory and persists across a ScriptHookVDotNet reload, but the library's in-memory state does not. To avoid leaving behind an empty, permanently-BUSY "ghost" contact, `AddContact` stamps an ownership marker (`0x69467202`) into the unused `f_2` field. After a reload the fresh instance recognizes any slot carrying that marker but unknown to the current session as an **orphan** and clears it — on the first `Update()`, during `SweepStalePoolSlots()`, and when scanning for a free slot. Real game contacts never carry the marker and are always left untouched.
 
@@ -907,4 +919,4 @@ The SMS array holds **165 slots** (indices 0–164). When all slots are occupied
 
 ## Contact Slot Limits
 
-Injected contacts share the character-sheet pool (slots 162–220, minus the reserved 212–214), giving roughly **56 usable slots** across all mods using this library. `AddContact` throws `InvalidOperationException` when the pool is full; call `RemoveContact(slot)` to free one.
+Injected contacts share the character-sheet pool (slots 162–220, minus the reserved 212–214), giving roughly **56 usable slots** across all mods using this library (fewer on older game versions, which scan fewer char sheets). Once the pool runs out, one slot is kept as the proxy and every further `AddContact` returns a [virtual contact](#4-virtual-contacts), which has no fixed limit. Callers from `appIncomingCall.RegisterCaller` still need a real slot and throw `InvalidOperationException` when none is left; so does `AddContact` with `UseVirtualContacts = false`.

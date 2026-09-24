@@ -69,8 +69,10 @@ namespace iFruitJailbreak
         // discarded and the database is downloaded again. Bumped to 5 for the
         // appHome keys: an older cache omits AppSlotGridPageBase, and the
         // fallback that omission selects reads the wrong global on every
-        // version except Legacy 1.70-1.73.
-        private const int CacheSchema = 5;
+        // version except Legacy 1.70-1.73. Bumped to 6 for the optional
+        // CallLockContactGlobal, so virtual contacts pick up the mission
+        // call lock instead of running on a cache that predates the key.
+        private const int CacheSchema = 6;
 
         private readonly Dictionary<string, int> _values;
 

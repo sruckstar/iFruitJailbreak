@@ -258,6 +258,58 @@ namespace iFruitJailbreak
         }
 
         // ------------------------------------------------------------------
+        // Virtual contacts (appContacts rows drawn past the char-sheet pool)
+        //
+        // The contact-list builder fills EVERY row of the row map: a row with
+        // no contact left to place gets the scan bound itself (its "no
+        // contact" sentinel, which it also gives sort key 5000 so it never
+        // wins the sort). So the first row holding the sentinel is where the
+        // game's own rows end.
+        // ------------------------------------------------------------------
+
+        internal static int ContactListRowSentinel => CharSheetScanCount;
+
+        // The phone's input controls, as control ids. The phone scripts do not
+        // hard-code them: they read them from fields of the same script struct
+        // as the phone state, which is why the ids are derived from
+        // PhoneOwnerIndex like IncomingCallFlagGlobal. Verified on Legacy 1.72
+        // (owner 21610), Legacy 1.73 b3889 (21649) and Enhanced 1.73 (21666).
+        internal static readonly int PhoneSelectControlGlobal = PhoneOwnerIndex - 31;
+        internal static readonly int PhoneBackControlGlobal = PhoneOwnerIndex - 32;
+        internal static readonly int PhoneListPageUpControlGlobal = PhoneOwnerIndex - 26;
+        internal static readonly int PhoneListPageDownControlGlobal = PhoneOwnerIndex - 25;
+        internal static readonly int PhoneListUpControlGlobal = PhoneOwnerIndex - 24;
+        internal static readonly int PhoneListDownControlGlobal = PhoneOwnerIndex - 23;
+
+        // "Select was handled, wait for release": appcontacts only accepts a
+        // select while it is 0, and flashhand puts it back to 0 once neither
+        // select nor back is held. Same struct, same derivation.
+        internal static readonly int PhoneInputDebounceGlobal = PhoneOwnerIndex - 22;
+
+        // The contact a mission insists on: while it is not 145, appcontacts
+        // refuses to call anyone else (func_176, "iLocal_64 = 1"). Its offset
+        // from the owner index is NOT constant (+229 on Legacy 1.72, +230 on
+        // Legacy 1.73 and Enhanced 1.73), so it is an optional database key.
+        internal static readonly int CallLockContactGlobal = GOpt("CallLockContactGlobal", -1);
+        internal const int CallLockNone = 145;
+
+        // Contact-list modes that change what a selection means. Bit 9 of the
+        // cellphone flags turns a pick into "choose this contact" for a mission
+        // (func_180 marks the char sheet instead of calling), bit 16 runs
+        // func_200 in place of the normal list input, and bit 0 of the NEXT
+        // flags word is the three-row special list. Virtual rows stay out of
+        // all three.
+        internal const int ContactPickModeBit = 9;
+        internal const int ContactListAltInputBit = 16;
+        internal const int ContactListSpecialModeBit = 0;
+        internal static readonly int CellphoneFlags2Global = CellphoneFlagsGlobal + 1;
+
+        // Set while the player ped holds the phone to its ear; appcontacts sets
+        // it together with TASK_USE_MOBILE_PHONE and clears it when it lowers
+        // the phone again.
+        internal const int PhoneAtEarBit = 11;
+
+        // ------------------------------------------------------------------
         // Keypad-dialed numbers (appDialer)
         //
         // When the player types a number on the phone keypad and presses call,
